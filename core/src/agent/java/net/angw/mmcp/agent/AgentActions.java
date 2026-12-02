@@ -227,7 +227,7 @@ final class AgentActions {
     private void useOnEntity(Body b, Player e, Entity t, Map<String, Object> r) throws ReflectiveOperationException {
         ItemStack held = e.getInventory().getItemInMainHand();
         Location at = t instanceof LivingEntity le ? le.getEyeLocation() : t.getLocation();
-        b.npc.faceLocation(at);
+        Look.at(b, at);
         // The packet path fires this event; interactOn does not, so pet and protection plugins get it here.
         PlayerInteractEntityEvent ev = new PlayerInteractEntityEvent(e, t, EquipmentSlot.HAND);
         if (!ev.callEvent()) throw new ToolError(ErrorCode.FORBIDDEN, "A plugin did not allow using that " + t.getType().getKey().getKey() + ".");
@@ -305,10 +305,10 @@ final class AgentActions {
                         float pitch = (float) a.optDouble("pitch", e.getLocation().getPitch());
                         NMS.look(e, yaw, pitch);
                     } else if (a.has("x")) {
-                        b.npc.faceLocation(new Location(e.getWorld(), a.number("x"), a.number("y"), a.number("z")));
+                        Look.at(b, new Location(e.getWorld(), a.number("x"), a.number("y"), a.number("z")));
                     } else {
                         Entity t = entityTarget(e, a);
-                        b.npc.faceLocation(t instanceof LivingEntity le ? le.getEyeLocation() : t.getLocation());
+                        Look.at(b, t instanceof LivingEntity le ? le.getEyeLocation() : t.getLocation());
                     }
                     return Map.of("facing", Serializers.posWithRotation(e.getLocation()));
                 }))));
@@ -356,7 +356,7 @@ final class AgentActions {
                     requireReach(e, at);
                     s.hooks().requireEntityAllowed(t, EntityHook.Action.ATTACK, ctx);
                     protect(e, t.getLocation(), attackAction(t));
-                    b.npc.faceLocation(at);
+                    Look.at(b, at);
                     e.attack(t);
                     PlayerAnimation.ARM_SWING.play(e);
                     Map<String, Object> r = new LinkedHashMap<>();
@@ -424,7 +424,7 @@ final class AgentActions {
                     if (against == null) throw ToolError.invalid("No solid neighbour to place against");
                     if (itemId != null) holdMatching(e, itemId);
                     String was = target.getBlockData().getAsString();
-                    b.npc.faceLocation(target.getLocation().add(0.5, 0.5, 0.5));
+                    Look.at(b, target.getLocation().add(0.5, 0.5, 0.5));
                     String res;
                     // Sneaking, as a player places against a chest, a door or a crafting table: without it the
                     // click would open or toggle that neighbour instead of placing.
@@ -475,7 +475,7 @@ final class AgentActions {
                             // A dropped item: right-clicking does nothing in the game; taking it is what was meant.
                             requireReach(e, dropped.getLocation());
                             if (!m.insideGeofence(dropped.getLocation())) throw new ToolError(ErrorCode.FORBIDDEN, "That item is outside the geofence.");
-                            b.npc.faceLocation(dropped.getLocation());
+                            Look.at(b, dropped.getLocation());
                             Pickup.Result res = Pickup.take(e, dropped);
                             if (res.taken() == 0) throw new ToolError(res.code(), "Could not pick that item up: " + res.reason() + ".");
                             r.put("picked_up", res.taken());
@@ -502,7 +502,7 @@ final class AgentActions {
                             }
                             if (itemId != null) holdMatching(e, itemId);
                             ItemStack held = e.getInventory().getItemInMainHand();
-                            b.npc.faceLocation(center);
+                            Look.at(b, center);
                             String res = Interact.useItemOn(e, blk, face);
                             if (!Interact.succeeded(res) && !held.isEmpty()) res = Interact.useItem(e);
                             r.put("block", Serializers.blockPos(blk));
@@ -649,7 +649,7 @@ final class AgentActions {
                 BlockState st = blk.getState(false);
                 if (!(st instanceof Container ct)) throw ToolError.invalid("No container at that position (" + blk.getType().getKey() + ")");
                 protect(e, blk.getLocation(), Protection.Action.CONTAINER);
-                b.npc.faceLocation(blk.getLocation().add(0.5, 0.5, 0.5));
+                Look.at(b, blk.getLocation().add(0.5, 0.5, 0.5));
                 Inventory cinv = ct.getInventory();
                 // CoreProtect: log immediately before the contents change (spike S8).
                 s.hooks().logContainerTransaction(e.getName(), blk.getLocation());

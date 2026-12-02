@@ -47,7 +47,7 @@ final class BreakDriver implements Body.Driver {
         BlockBreaker breaker = body.npc.getBlockBreaker(block, cfg);
         this.behavior = StatusMapper.singleUse(breaker);
         body.npc.getDefaultBehaviorController().addBehavior(behavior);
-        body.npc.faceLocation(block.getLocation().add(0.5, 0.5, 0.5));
+        Look.at(body, block.getLocation().add(0.5, 0.5, 0.5));
     }
 
     @Override

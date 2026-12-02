@@ -515,7 +515,7 @@ final class WorldActions {
                 throw ToolError.invalid("Unknown dye color '" + a.string("color") + "'");
             }
         }
-        b.npc.faceLocation(blk.getLocation().add(0.5, 0.5, 0.5));
+        Look.at(b, blk.getLocation().add(0.5, 0.5, 0.5));
         SignChangeEvent ev = new SignChangeEvent(blk, e, lines, side);
         if (!ev.callEvent()) throw new ToolError(ErrorCode.FORBIDDEN, "A plugin did not allow editing that sign.");
         SignSide ss = sign.getSide(side);
@@ -547,7 +547,7 @@ final class WorldActions {
         act.protect(e, v.getLocation(), Protection.Action.USE);
         s.hooks().requireEntityAllowed(v, EntityHook.Action.USE, ctx);
         if (v.isTrading()) throw new ToolError(ErrorCode.BUSY, "That villager is trading with a player right now.");
-        b.npc.faceLocation(v.getEyeLocation());
+        Look.at(b, v.getEyeLocation());
         String action = a.action("action", List.of("list", "trade"));
         Map<String, Object> r = new LinkedHashMap<>();
         if (action.equals("list")) {

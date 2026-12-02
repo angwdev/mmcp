@@ -416,8 +416,41 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
             long t = w.getTime();
             m.put("time", (t >= 13000 && t < 23000 ? "night" : "day") + " (" + t + ")");
             m.put("weather", w.isThundering() ? "thunder" : w.hasStorm() ? "rain" : "clear");
+            List<Map<String, Object>> npcs = namedNpcs(e, 48, 15);
+            if (!npcs.isEmpty()) m.put("npcs_around", npcs);
         }
         return m;
+    }
+
+    /**
+     * Citizens NPCs (other plugins' and the server's, not bodies) within {@code range} blocks, nearest first: players
+     * call them by name ("make Dame stop"), and a name that is also a word ("dame" is Spanish for "give me") is only
+     * understood when the model knows the NPC exists. Names are the owner's text, so they are marked untrusted.
+     */
+    private static List<Map<String, Object>> namedNpcs(LivingEntity e, double range, int max) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        try {
+            Location l = e.getLocation();
+            List<NPC> found = new ArrayList<>();
+            for (NPC n : CitizensAPI.getNPCRegistry()) {
+                Entity x = n.isSpawned() ? n.getEntity() : null;
+                if (x != null && x.getWorld() == l.getWorld() && x.getLocation().distanceSquared(l) <= range * range) found.add(n);
+            }
+            found.sort(Comparator.comparingDouble(n -> n.getEntity().getLocation().distanceSquared(l)));
+            for (NPC n : found) {
+                if (out.size() >= max) break;
+                Location xl = n.getEntity().getLocation();
+                Map<String, Object> o = new LinkedHashMap<>();
+                o.put("npc_id", n.getId());
+                o.put("name", Untrusted.wrap("npc_name", n.getName()));
+                o.put("distance", Math.round(xl.distance(l)));
+                o.put("at", Map.of("x", xl.getBlockX(), "y", xl.getBlockY(), "z", xl.getBlockZ()));
+                out.add(o);
+            }
+        } catch (RuntimeException | LinkageError ex) {
+            // Citizens busy reloading: the snapshot goes without it
+        }
+        return out;
     }
 
     @Override

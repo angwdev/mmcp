@@ -429,7 +429,7 @@ final class Standing implements Behavior {
         } else if (!far && nav.isNavigating()) {
             nav.cancelNavigation();
         }
-        if (!nav.isNavigating()) b.npc.faceLocation(p.getEyeLocation());
+        if (!nav.isNavigating()) Look.at(b, p.getEyeLocation());
     }
 
     // ------------------------------------------------------------------ roam
@@ -514,6 +514,6 @@ final class Standing implements Behavior {
                 best = p;
             }
         }
-        if (best != null) b.npc.faceLocation(best.getEyeLocation());
+        if (best != null) Look.at(b, best.getEyeLocation());
     }
 }
