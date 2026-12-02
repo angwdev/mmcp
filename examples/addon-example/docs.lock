@@ -1,0 +1,4 @@
+# Sources of src/main/docs, copied into the docs pack (pack.properties) and shown in each page's header.
+# One block per source: <name>.url, <name>.commit or <name>.version, <name>.license.
+example.url=https://github.com/angw/mmcp
+example.license=written for MMCP

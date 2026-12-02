@@ -1,0 +1,48 @@
+# On a version tag (v1.2.3): publish net.angw:mmcp-api, net.angw:mmcp-docs and the Gradle plugins to GitHub
+# Packages (mmcpPublishUrl in gradle.properties), and the API javadoc to GitHub Pages. The version comes from the tag.
+name: Publish
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  packages: write
+  pages: write
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      MMCP_PUBLISH_USER: ${{ github.actor }}
+      MMCP_PUBLISH_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Set the version from the tag
+        run: sed -i "s/^version=.*/version=${GITHUB_REF_NAME#v}/" gradle.properties
+      - name: Publish the API and the docs index
+        run: ./gradlew :mmcp-api:publish :mmcp-docs:publish
+      - name: Publish the Gradle plugins
+        run: ./gradlew -p build-logic publish
+      - name: Javadoc
+        run: ./gradlew :mmcp-api:javadoc
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: api/build/docs/javadoc
+
+  pages:
+    needs: publish
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

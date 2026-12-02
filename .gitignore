@@ -1,0 +1,47 @@
+# ---- build output -------------------------------------------------------------------------------------------------
+.gradle/
+.kotlin/
+build/
+out/
+bin/
+*.class
+
+# ---- inputs that must never be published ----------------------------------------------------------------------------
+# The Citizens jar copied from a server by scripts/fetch-libs.sh (the agent body compiles against it), decompiled
+# plugin sources (libs/decompiled/) and local tools. CI builds only what needs none of them.
+/libs/
+# Pinned upstream archives fetched at build time (FetchArchive), re-downloaded and checked against docs.lock.
+/.cache/
+
+# ---- secrets and machine-specific settings --------------------------------------------------------------------------
+# Dev-server tokens and scratch files.
+/dev/
+# Your hosts, IPs and volume ids for the deploy scripts (template: scripts/dev-env.example.sh).
+/scripts/dev-env.local.sh
+.env
+.env.*
+*.local.json
+*.local.*
+!*.example.*
+tokens.yml
+token.txt
+
+# ---- private working notes (handoff, plans, spikes, benchmarks, prompts) -------------------------------------------
+/notes/
+
+# ---- editors, tools, OS ---------------------------------------------------------------------------------------------
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.project
+.classpath
+.settings/
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
+*.swp
+*~
+# A local Paper server for manual runs.
+/run/

@@ -1,0 +1,7 @@
+name: MmcpAddonExample
+version: "${version}"
+main: net.angw.mmcp.addon.example.ExamplePlugin
+api-version: '26.3'
+description: Example MMCP addon (one tool, one skill, a small docs pack).
+author: angw
+depend: [MMCP]

@@ -1,0 +1,259 @@
+# MMCP configuration. Changes apply on `/mmcp reload` (http.* needs a restart).
+# Every setting is listed with its default. Lines starting with `#   key: value` are optional
+# examples: remove the `#` to use them. A setting you delete falls back to its default.
+
+# Layout version. MMCP adds settings from newer releases automatically (with a backup of the old
+# file as config.yml.bak-<time>); leave this number alone.
+config-version: 8
+
+http:
+  # Address Jetty binds inside the server/container. Expose it privately only
+  # (Tailscale, an SSH tunnel, a Docker port bound to a private IP) — never to the internet.
+  # 0.0.0.0 = all interfaces, 127.0.0.1 = this machine only.
+  bind: 0.0.0.0
+  # TCP port of the MCP endpoint (http://<bind>:<port>/mcp).
+  port: 8765
+  # If non-empty, the Host header must match one of these (host or host:port), otherwise 421.
+  # Empty = any host.
+  allowed-hosts: []
+  #   allowed-hosts: [127.0.0.1, "127.0.0.1:8765", mmcp.internal]
+  # Maximum concurrent MCP sessions (min 1).
+  max-clients: 4
+  # Idle sessions expire after this many minutes (min 1).
+  idle-minutes: 30
+  # Largest accepted request body in bytes (min 65536).
+  max-request-bytes: 1048576
+
+security:
+  # Highest tier any token may use: READ, WRITE, DESTRUCTIVE or ADMIN.
+  #   READ        = look only
+  #   WRITE       = reversible changes (blocks, entities, bodies, chat)
+  #   DESTRUCTIVE = two-step confirmed changes (fills, rollbacks, removals, bans)
+  #   ADMIN       = console commands and plugin-folder files
+  max-effect: WRITE
+  # Failed bearer attempts per remote address within the window before a lockout.
+  lockout-failures: 5
+  lockout-window-seconds: 60
+  lockout-seconds: 300
+  # Message online ops (mmcp.admin) when a DESTRUCTIVE or ADMIN tool runs.
+  notify-ops: true
+  # Confirm tokens for destructive tools expire after this many seconds (min 10).
+  confirm-ttl-seconds: 120
+
+# Turn off modules and addons (by id) or single tools (by name). `mmcp_catalog` lists all three.
+# Ids: agent (the NPC body, built in) and those of the module plugins (mmcp-<id>.jar: chatcontrol, chunky,
+#   citizens, coreprotect, decentholograms, denizen, essentials, executableitems, floodgate, jobs, luckperms,
+#   mcmmo, minepacks, mypet, placeholderapi, realisticseasons, sentinel, squaremap, tab, unlimitednametags,
+#   vault, worldedit, worldguard) and other addons. Either list turns off any of them.
+disabled-modules: []
+#   disabled-modules: [denizen, chatcontrol]
+disabled-tools: []
+#   disabled-tools: [command_run, file_write, player_moderate]
+disabled-addons: []
+#   disabled-addons: [example]
+
+# MMCP's database: the agent's memory (notes, players' exchanges), conversations (sessions) and a
+# searchable index of the audit log (audit_query, /mmcp audit). type and file take effect at a restart.
+storage:
+  # sqlite = one file inside plugins/MMCP, nothing to install or run. (Only sqlite for now.)
+  type: sqlite
+  file: mmcp.db
+  # Days of audit rows kept in the index, 1-3650. The JSONL files in plugins/MMCP/audit/ stay the
+  # full record and are never deleted by MMCP.
+  audit-days: 90
+  # Days of players' exchanges with the agent kept, 1-3650. Conversation summaries and notes stay
+  # until the player clears them (/agent forget) or a note is removed.
+  exchange-days: 30
+
+backups:
+  # Modules and addons back up a plugin's files before changing them (plugins/MMCP/backups/<id>/).
+  # Snapshots kept per module or addon, 1-10000.
+  keep: 50
+
+timeouts:
+  # Max wait for one main-thread hop, in ms (min 500).
+  main-thread-ms: 5000
+
+commands:
+  # Applies to command_run (ADMIN tier).
+  #   blocklist = everything except the blocked roots (a guard against mistakes, not a boundary)
+  #   allowlist = only the listed roots (the only hard boundary for command_run)
+  mode: blocklist
+  blocklist: [stop, restart, reload, rl, op, deop, mmcp, minecraft:stop, minecraft:reload, minecraft:op, minecraft:deop, bukkit:reload, bukkit:rl, paper:reload, spigot:restart]
+  # Used only with mode: allowlist, and by stored-lines: allowlist.
+  allowlist: []
+  #   allowlist: [say, tellraw, time, weather, lp, co]
+  # How long to keep collecting output from commands that reply asynchronously, in ms.
+  capture-ms: 400
+  # Command lines tools store to run later, as the server or with op (item abilities, NPC click commands):
+  #   same-as-run = checked exactly like command_run (the mode and lists above)
+  #   allowlist   = every command root must be on commands.allowlist, whatever the mode (stricter)
+  stored-lines: same-as-run
+
+# Roles: fine-grained permissions for tokens and players. Each role has
+#   max-effect: its highest tier (still capped by security.max-effect; for /agent also by llm.max-effect)
+#   tools:      tool patterns like llm.tools ("ei_*", "!ei_remove"); leave out for every tool of that tier
+#   commands:   ADMIN roles only: the only command roots it may run (command_run) or store (item abilities,
+#               NPC clicks); leave out to use the commands: policy alone
+# A token gets roles with /mmcp newtoken role <name>[,<name>...]. A player gets a role with the permission
+# mmcp.role.<name>; their /agent tasks then use the role's tools instead of llm.tools. Several roles add up:
+# the highest tier, and a tool or command is allowed when any of the roles allows it. Tokens and players
+# without roles work as before. /mmcp roles lists them.
+roles: {}
+#  builder:
+#    max-effect: WRITE
+#    tools: [block_*, world_get, entity_*, ei_*, "!ei_remove", npc_*]
+#  moderator:
+#    max-effect: ADMIN
+#    tools: [player_*, essentials_*, command_run]
+#    commands: [kick, mute, tempban, warn]
+
+limits:
+  # Blocks per block_set call.
+  block-set-max: 64
+  # Blocks per block_fill / worldedit_apply call.
+  block-fill-max: 32768
+  # Blocks changed per tick while filling (spreads big edits over several ticks; min 64).
+  fill-blocks-per-tick: 4096
+  # Largest volume block_scan reads in one call (min 4096).
+  scan-max-volume: 262144
+  # DESTRUCTIVE calls allowed per minute, server-wide.
+  destructive-per-minute: 10
+
+agent:
+  # Bodies may only act inside these boxes, one per world: [minX, minZ, maxX, maxZ].
+  # Empty = anywhere in loaded chunks. A world without a box is off-limits once any box is set.
+  geofence: {}
+  #   geofence:
+  #     world: [-200, -200, 200, 200]
+  #     world_nether: [-50, -50, 50, 50]
+  # How far a body can reach to break, place, use or hit, in blocks.
+  reach: 4.5
+  # Bodies that may exist at once (0 = none).
+  max-bodies: 2
+  # Bring bodies back after a restart or /mmcp reload, where they were, in the same form and skin.
+  # Saved in plugins/MMCP/bodies.yml. agent_despawn forgets a body.
+  persist-bodies: true
+  # How bodies travel. A body walks (and sprints on long stretches), swims through water, and flies
+  # when its form can (bee, parrot, allay, phantom...).
+  movement:
+    # Let a body teleport when walking cannot get it there: the way is blocked, the terrain between
+    # was never generated, or the target is farther than teleport-distance. It lands on a safe spot
+    # next to the target, always inside the geofence. false = bodies never teleport.
+    teleport: true
+    # agent_goto teleports to targets farther away than this, in blocks. 16-1000.
+    teleport-distance: 64
+    # agent_follow: a body that falls this far behind teleports to its target, as tamed pets do
+    # (also into another world, if the geofence allows that world). 8-128.
+    follow-teleport-distance: 24
+    # Player-shaped bodies may fly to a target in mid-air, such as a flying player. false = they stay
+    # on the ground (and teleport, if allowed, when the target can only be reached by air).
+    flight: true
+  # What the agent remembers between tasks, so it knows what it built, which animals it looked after,
+  # and what each player asked it before. Kept in MMCP's database (storage:).
+  #   - Conversation: each player's recent exchanges with the agent. Shown only in that player's tasks.
+  #   - Notes: shared facts about the world (builds, animals, places, players). The agent saves them
+  #     itself (agent_remember) and finds them again (agent_recall); after a task that placed, broke or
+  #     used something, an "activity" note records what it did and where.
+  # More memory in a task = more input tokens per task (about 40 per exchange, 30 per note).
+  memory:
+    enabled: true
+    # The asking player's last exchanges (of the current conversation) included in each task. 0-30.
+    conversation-turns: 6
+    # Exchanges kept per player (storage.exchange-days also limits them). 0-5000.
+    keep-turns: 200
+    # Notes included in each task: those near the body or the player first, then the player's own,
+    # then the newest. 0-50.
+    notes-in-task: 12
+    # Notes kept; when full, the oldest "activity" notes go first. 10-100000.
+    max-notes: 1000
+    # Notes within this many blocks of the body or the player count as nearby. 8-1024.
+    near-radius: 96
+  # Conversations: a player's tasks belong to one conversation until they are quiet for idle-minutes,
+  # type /agent new, or the server restarts. Each task then shows only this conversation's exchanges plus
+  # short summaries of the earlier ones, so a player who comes back days later starts fresh. Players see
+  # their summaries with /agent history and clear them with /agent forget.
+  sessions:
+    enabled: true
+    # A quiet gap this long ends the conversation. 1-10080.
+    idle-minutes: 30
+    # One grey chat line tells the player when a new conversation starts.
+    notice: true
+    # How a finished conversation is summarised: llm = a short call to summary-model (falls back to
+    # extractive when the call fails or the in-game LLM is off); extractive = built from what was asked
+    # and done, no API call; off = no summaries.
+    summaries: llm
+    # The model for llm summaries; empty = llm.model. A claude-* name with another provider uses llm.model.
+    summary-model: claude-haiku-5-5
+    # Summaries of earlier conversations included in each task. 0-10.
+    summaries-in-task: 2
+  # Talk to the agent without /agent: players with mmcp.agent.order join a ChatControl channel
+  # (`/ch join agent write`) and type normally; every line goes to the agent as /agent would. Needs
+  # ChatControl with a channel of this name (see docs/AGENT.md for a ready-made channel and format).
+  chat:
+    enabled: true
+    channel: agent
+    # Only the writer sees their own lines in the channel (and the agent's answers), so each player's
+    # conversation stays private. false = everyone reading the channel sees the players' lines.
+    private: true
+    # How the agent's answers look (MiniMessage). {body}, {player}, {channel}, {message}.
+    reply-format: "<dark_gray>[<dark_aqua>{channel}</dark_aqua>]</dark_gray> <aqua>{body}</aqua><gray>:</gray> <white>{message}</white>"
+
+# In-game tasks: players with mmcp.agent.order type `/agent <task>` or talk in the agent chat channel.
+# With `enabled: false` the task goes to connected MCP clients as an `agent.order` event; with
+# `enabled: true` the plugin runs it itself with an LLM. Every task's tool calls go through the same
+# tiers, pause and audit log.
+# Guide with examples: docs/AGENT.md.
+llm:
+  enabled: false
+  # anthropic = Claude API. openai = any OpenAI-compatible chat-completions endpoint
+  # (OpenAI, Ollama, vLLM, LM Studio, OpenRouter, Hermes...).
+  provider: anthropic
+  # Endpoint override. Empty = the provider's official API.
+  base-url: ""
+  #   base-url: http://127.0.0.1:11434/v1      # Ollama
+  #   base-url: http://127.0.0.1:1234/v1       # LM Studio
+  #   base-url: https://openrouter.ai/api/v1   # OpenRouter
+  #   base-url: http://127.0.0.1:8642/v1       # Hermes Agent API server
+  # The provider's API key. Empty = the ANTHROPIC_API_KEY / OPENAI_API_KEY environment variable.
+  # Local servers (Ollama, LM Studio) need none.
+  api-key: ""
+  # anthropic default: claude-opus-5-5. openai: required.
+  model: claude-opus-5-5
+  #   model: claude-sonnet-5-5    # cheaper, fast
+  #   model: claude-haiku-5-5     # cheapest; fine for walk/follow/fetch tasks
+  #   model: gpt-5                # provider: openai
+  #   model: hermes-agent         # provider: openai, tool-mode: remote
+  # anthropic only: low | medium | high | xhigh | max (more = smarter and more tokens)
+  effort: medium
+  # local  = MMCP sends the allowed tools below and runs the model's tool calls.
+  # remote = the endpoint is itself an agent that has MMCP connected as an MCP server (e.g. Hermes);
+  #          MMCP only sends the task and relays the answer.
+  tool-mode: local
+  # Highest tier in-game tasks may use (security.max-effect still caps it): READ | WRITE | DESTRUCTIVE | ADMIN.
+  max-effect: WRITE
+  # Tools in-game tasks may call (local mode); a trailing * matches a prefix. Keep this narrow:
+  # anyone with mmcp.agent.order can use these through the LLM.
+  # A leading ! excludes (tasks never get agent_spawn / agent_despawn by default).
+  tools: [agent_*, "!agent_spawn", "!agent_despawn", job_status, job_cancel, block_get, block_scan, entity_list, entity_get, player_list]
+  #   tools: [agent_*, "!agent_spawn", "!agent_despawn", job_status, job_cancel]   # body only, cheapest
+  #   tools: [agent_*, "!agent_spawn", "!agent_despawn", job_*, block_*, entity_list, chat_send]   # wider: block_* includes block_set
+  # Each task starts with a snapshot of the body's surroundings (agent_observe, this radius) plus time and
+  # weather, so the model doesn't spend a turn looking. 0 = off. 4-16.
+  snapshot-radius: 8
+  # Module and addon skills (recipes such as citizens-shopkeeper) in-game tasks may use. Their one-line
+  # descriptions join the cached system prompt, and skill_get is added to the tools so the model
+  # can read one when a task needs it. Empty = none. `mmcp_catalog` lists the installed skills.
+  skills: []
+  #   skills: [citizens-shopkeeper]
+  # How long Claude keeps the cached tools + system prompt: 5m or 1h. 1h costs 2x to write instead of
+  # 1.25x, so it pays when tasks come more than 5 minutes but less than an hour apart. anthropic only.
+  cache-ttl: 5m
+  # Each turn resends the conversation (mostly cache reads); fewer turns = fewer tokens. 1-200.
+  max-turns: 20
+  # Output tokens per model call, 1024-64000.
+  max-output-tokens: 16000
+  # Wall-clock limit per task in seconds, 30-3600.
+  task-timeout-seconds: 300
+  # Server-wide cap on started tasks per hour (cost guard).
+  max-tasks-per-hour: 30

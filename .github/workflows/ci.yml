@@ -1,0 +1,27 @@
+# Builds and tests what needs no third-party server jars: the public API (with javadoc), the docs index and the
+# Gradle plugins. Core and the modules compile against plugin jars that cannot be redistributed (libs/, filled by
+# scripts/fetch-libs.sh from a server), so they are built and tested locally.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: API, docs index, javadoc
+        run: ./gradlew :mmcp-api:build :mmcp-api:javadoc :mmcp-docs:build
+      - name: Gradle plugins
+        run: ./gradlew -p build-logic build
