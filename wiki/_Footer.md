@@ -1,0 +1,1 @@
+MMCP is MIT-licensed. Source: [angwdev/mmcp](https://github.com/angwdev/mmcp) · Releases: [GitHub Releases](https://github.com/angwdev/mmcp/releases) · Issues: [GitHub Issues](https://github.com/angwdev/mmcp/issues)
