@@ -71,6 +71,11 @@ val libraryCoordinates: Provider<List<String>> =
 val pluginYml = tasks.register("pluginYml") {
     description = "Writes plugin.yml with the version and the libraries Paper downloads."
     val template = layout.projectDirectory.file("src/main/plugin.yml.template")
+    val paperTemplate = layout.projectDirectory.file("src/main/paper-plugin.yml.template")
+    // MMCP is a Paper plugin (paper-plugin.yml + MmcpLoader); -PpaperPlugin=false builds the Bukkit plugin.yml variant.
+    val paperPlugin = (project.findProperty("paperPlugin") ?: "true").toString().toBoolean()
+    inputs.property("paperPlugin", paperPlugin)
+    inputs.file(paperTemplate)
     val out = layout.buildDirectory.dir("generated/plugin-yml")
     val libsList = libraryCoordinates
     val ver = project.version.toString()
@@ -82,11 +87,17 @@ val pluginYml = tasks.register("pluginYml") {
         val dir = out.get().asFile
         dir.deleteRecursively()
         dir.mkdirs()
-        dir.resolve("plugin.yml").writeText(
-            template.asFile.readText()
-                .replace("\${version}", ver)
-                .replace("\${libraries}", libsList.get().joinToString("\n") { "  - \"$it\"" })
-        )
+        if (paperPlugin) {
+            // Paper plugin: paper-plugin.yml, and MmcpLoader resolves the libraries listed in mmcp-libraries.txt.
+            dir.resolve("paper-plugin.yml").writeText(paperTemplate.asFile.readText().replace("\${version}", ver))
+            dir.resolve("mmcp-libraries.txt").writeText(libsList.get().joinToString("\n", postfix = "\n"))
+        } else {
+            dir.resolve("plugin.yml").writeText(
+                template.asFile.readText()
+                    .replace("\${version}", ver)
+                    .replace("\${libraries}", libsList.get().joinToString("\n") { "  - \"$it\"" })
+            )
+        }
     }
 }
 sourceSets.main { resources.srcDir(pluginYml) }

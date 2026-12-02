@@ -22,6 +22,7 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import net.angw.mmcp.api.ToolError;
 import net.angw.mmcp.llm.LlmAgent;
+import net.angw.mmcp.llm.ReplyOptions;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -41,6 +42,8 @@ final class AgentCommand {
 
     private final MmcpPlugin plugin;
     private final Map<UUID, Long> lastOrder = new ConcurrentHashMap<>();
+    /** Each player's last message to the agent, for /agent retry. */
+    private final Map<UUID, String> lastText = new ConcurrentHashMap<>();
 
     AgentCommand(MmcpPlugin plugin) {
         this.plugin = plugin;
@@ -57,7 +60,7 @@ final class AgentCommand {
 
     private int usage(CommandSender s) {
         s.sendMessage(Component.text("/agent <task>  ·  /agent <body> <task>  ·  /agent stop  ·  /agent status  ·  /agent new  ·  "
-                + "/agent history  ·  /agent forget  ·  /agent on|off", NamedTextColor.GRAY));
+                + "/agent retry  ·  /agent undo  ·  /agent history  ·  /agent forget  ·  /agent on|off", NamedTextColor.GRAY));
         var chat = plugin.services().config().chat();
         if (chat.enabled()) {
             s.sendMessage(Component.text("Or talk to it without /agent: /ch join " + chat.channel() + " write (back with /ch join standard write).", NamedTextColor.GRAY));
@@ -72,6 +75,36 @@ final class AgentCommand {
             return;
         }
         handle(player, text, via);
+    }
+
+    /**
+     * The reply with its answer choices ("Options: a | b" on the last line) as buttons under it. A click sends the
+     * choice as the player's next message to the agent, once: the first click answers, the other buttons then do
+     * nothing. Only the player who was asked can answer.
+     */
+    private Component withChoices(UUID asker, AgentInbox.Via via, ReplyOptions r, java.util.function.Function<String, Component> render) {
+        Component c = render.apply(r.text());
+        if (r.options().isEmpty()) return c;
+        java.util.concurrent.atomic.AtomicBoolean answered = new java.util.concurrent.atomic.AtomicBoolean();
+        Component row = Component.text("  ");
+        for (String choice : r.options()) {
+            row = row.append(Component.text("[" + choice + "]", NamedTextColor.AQUA)
+                    .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(Component.text("Answer: " + choice, NamedTextColor.GRAY)))
+                    .clickEvent(net.kyori.adventure.text.event.ClickEvent.callback(aud -> {
+                        if (!(aud instanceof Player p) || !p.getUniqueId().equals(asker)) return;
+                        if (!answered.compareAndSet(false, true)) {
+                            p.sendActionBar(Component.text("Already answered.", NamedTextColor.GRAY));
+                            return;
+                        }
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!p.isOnline()) return;
+                            p.sendMessage(Component.text("> " + choice, NamedTextColor.GRAY));
+                            handle(p, choice, via);
+                        });
+                    }, o -> o.uses(net.kyori.adventure.text.event.ClickCallback.UNLIMITED_USES).lifetime(java.time.Duration.ofMinutes(10)))))
+                    .append(Component.space());
+        }
+        return c.append(Component.newline()).append(row);
     }
 
     /** How the agent's answer looks: "[Agent] text" for /agent, agent.chat.reply-format in the channel. */
@@ -106,6 +139,16 @@ final class AgentCommand {
         if (lower.equals("status")) return status(sender, orders, llm);
         if (lower.equals("on") || lower.equals("off")) return toggle(sender, orders, llm, lower.equals("on"));
         if (lower.equals("forget")) return forget(sender);
+        if (lower.equals("undo")) return undo(sender);
+        if (lower.equals("retry")) {
+            String again = sender instanceof Player rp ? lastText.get(rp.getUniqueId()) : null;
+            if (again == null) {
+                err(sender, "There is no earlier message to retry.");
+                return 0;
+            }
+            sender.sendMessage(Component.text("> " + again, NamedTextColor.GRAY));
+            return handle(sender, again, via);
+        }
         if (lower.equals("new")) return newConversation(sender);
         if (lower.equals("history")) return history(sender);
         if (text.isEmpty()) return usage(sender);
@@ -137,6 +180,7 @@ final class AgentCommand {
             return 0;
         }
         lastOrder.put(player.getUniqueId(), now);
+        lastText.put(player.getUniqueId(), text);
 
         Map<String, Object> ev = new LinkedHashMap<>();
         ev.put("body", target.body());
@@ -154,7 +198,8 @@ final class AgentCommand {
         if (llm != null && llm.problem() == null) {
             String name = player.getName();
             LlmAgent.Started st = llm.start(player, target.body(), orders.bodies(), target.order(), via, session,
-                    (body, reply) -> render(via, name, body, reply));
+                    (body, reply) -> withChoices(player.getUniqueId(), via, ReplyOptions.parse(reply),
+                            t -> render(via, name, body, t)));
             if (!st.ok()) {
                 err(sender, st.message());
                 return 0;
@@ -207,6 +252,26 @@ final class AgentCommand {
         if (sender instanceof Player p) return p;
         err(sender, "Only players have a conversation with the agent.");
         return null;
+    }
+
+    /** /agent undo: the agent forgets your last exchange (what you said and its answer); what it did stays done. */
+    private int undo(CommandSender sender) {
+        Player p = player(sender);
+        if (p == null) return 0;
+        var mem = plugin.services().memory();
+        if (!mem.available()) {
+            err(sender, "The agent's memory is off.");
+            return 0;
+        }
+        UUID id = p.getUniqueId();
+        later(sender, () -> {
+            AgentMemory.Turn t = mem.undoLastTurn(id);
+            if (t == null) return List.of(Component.text("The agent has no exchange with you to undo.", NamedTextColor.GRAY));
+            String said = t.said().length() > 80 ? t.said().substring(0, 80) + "…" : t.said();
+            return List.of(Component.text("The agent forgot your last exchange (\"" + said + "\"). What it did in the world stays "
+                    + "done; ask it to put things back if needed.", NamedTextColor.GRAY));
+        });
+        return Command.SINGLE_SUCCESS;
     }
 
     private int forget(CommandSender sender) {

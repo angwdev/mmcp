@@ -28,6 +28,9 @@ token.txt
 
 # ---- private working notes (handoff, plans, spikes, benchmarks, prompts) -------------------------------------------
 /notes/
+# project-handoff layout (generated page + its sources): private like notes/.
+/HANDOFF.md
+/handoff/
 
 # ---- editors, tools, OS ---------------------------------------------------------------------------------------------
 .idea/

@@ -31,6 +31,8 @@ public record Tunables(
         // agent orders
         long orderCooldownMs,
         int orderMaxChars,
+        boolean busyInterrupt,
+        boolean showProgress,
         // agent body
         int bodyTick,
         boolean autoPickup,
@@ -38,6 +40,7 @@ public record Tunables(
         int observeMaxNotable,
         double pearlRange,
         Motion motion,
+        Build build,
         // memory
         int noteChars,
         int saidChars,
@@ -96,6 +99,33 @@ public record Tunables(
         }
     }
 
+    /**
+     * agent_build, under {@code agent.build}.
+     *
+     * @param structuresFolder where named structure files (.nbt) are looked up; relative to MMCP's data folder
+     * @param blocksPerSecond  how fast a body places (or removes) blocks once it is within reach
+     * @param maxBlocks        most positions one build may cover (a copied area's volume); undo remembers as many
+     * @param maxInline        most blocks an inline {@code blocks} list may hold
+     * @param stuckSeconds     a body that gets no closer to where it must stand for this long counts as stuck
+     * @param stuckTeleport    a stuck body teleports to the spot instead of skipping the block
+     * @param markSeconds      how long {@code mark} outlines the build with particles
+     */
+    public record Build(String structuresFolder, double blocksPerSecond, int maxBlocks, int maxInline, int stuckSeconds,
+                        boolean stuckTeleport, int markSeconds) {
+        static Build from(ConfigurationSection c) {
+            if (c == null) c = new MemoryConfiguration();
+            String folder = c.getString("structures-folder", "structures");
+            return new Build(
+                    folder == null || folder.isBlank() ? "structures" : folder.strip(),
+                    d(c, "blocks-per-second", 4, 0.5, 40),
+                    i(c, "max-blocks", 32_768, 64, 1_048_576),
+                    i(c, "max-inline-blocks", 4096, 16, 65_536),
+                    i(c, "stuck-seconds", 6, 1, 120),
+                    !c.isBoolean("stuck-teleport") || c.getBoolean("stuck-teleport"),
+                    i(c, "mark-seconds", 15, 1, 300));
+        }
+    }
+
     private static final Tunables DEFAULTS = from(new MemoryConfiguration());
     private static volatile Tunables current = DEFAULTS;
 
@@ -126,12 +156,15 @@ public record Tunables(
                 i(c, "limits.knowledge-file-bytes", 4 << 20, 64 << 10, 256 << 20),
                 i(c, "agent.orders.cooldown-ms", 3000, 0, 600_000),
                 i(c, "agent.orders.max-chars", 500, 20, 8000),
+                "interrupt".equalsIgnoreCase(c.getString("agent.orders.busy", "queue").strip()),
+                !c.isBoolean("agent.orders.progress") || c.getBoolean("agent.orders.progress"),
                 i(c, "agent.body-tick", 2, 1, 20),
                 !c.isBoolean("agent.auto-pickup") || c.getBoolean("agent.auto-pickup"),
                 d(c, "agent.riding-speed", 1.0, 0.2, 3),
                 i(c, "agent.observe-max-notable", 25, 1, 500),
                 d(c, "agent.pearl-range", 64, 8, 256),
                 Motion.from(c.getConfigurationSection("agent.movement.tuning")),
+                Build.from(c.getConfigurationSection("agent.build")),
                 i(c, "agent.memory.max-note-chars", 300, 50, 4000),
                 i(c, "agent.memory.max-said-chars", 500, 50, 8000),
                 i(c, "agent.memory.max-reply-chars", 600, 50, 8000),

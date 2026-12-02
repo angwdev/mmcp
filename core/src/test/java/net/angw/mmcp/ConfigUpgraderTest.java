@@ -39,7 +39,7 @@ class ConfigUpgraderTest {
         ConfigUpgrader.Result r = ConfigUpgrader.upgrade(f, bundled(), Logger.getAnonymousLogger());
         assertTrue(r.changed());
         assertEquals(1, r.fromVersion());
-        assertEquals(9, r.toVersion());
+        assertEquals(12, r.toVersion());
         assertTrue(r.added().contains("llm"), r.added().toString());
         assertTrue(r.added().stream().noneMatch(k -> k.startsWith("llm.")), "sections are reported once");
         assertTrue(Files.exists(r.backup()));
@@ -50,7 +50,9 @@ class ConfigUpgraderTest {
         assertEquals(9999, y.getInt("http.port"));
         assertEquals("READ", y.getString("security.max-effect"));
         assertEquals("keep me", y.getString("custom-note"));
-        assertEquals(9, y.getInt("config-version"));
+        assertEquals(12, y.getInt("config-version"));
+        assertEquals(4, y.getInt("agent.build.blocks-per-second"), "layout 12 adds agent.build");
+        assertEquals(3200, y.getInt("limits.locate-max-radius"), "layout 10 adds the locate limit");
         assertEquals(500, y.getInt("agent.orders.max-chars"), "layout 9 adds the fine-grained limits");
         assertEquals("sqlite", y.getString("storage.type"), "layout 8 adds storage");
         assertEquals(30, y.getInt("agent.sessions.idle-minutes"), "and agent.sessions");

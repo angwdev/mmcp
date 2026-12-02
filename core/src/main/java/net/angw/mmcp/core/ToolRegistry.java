@@ -186,9 +186,24 @@ public final class ToolRegistry {
         return grant.allowsTool(def.name(), def.effect());
     }
 
+    /** Told of every call before it runs (tool name, caller); for progress shown to players. Never throws through. */
+    private volatile java.util.function.BiConsumer<String, CallContext> callWatcher;
+
+    public void watchCalls(java.util.function.BiConsumer<String, CallContext> w) {
+        callWatcher = w;
+    }
+
     public Outcome call(String name, Map<String, Object> rawArgs, CallContext ctx) {
         long start = System.nanoTime();
         ToolDef def = tools.get(name);
+        var w = callWatcher;
+        if (w != null && def != null) {
+            try {
+                w.accept(name, ctx);
+            } catch (RuntimeException ignored) {
+                // progress display is best effort
+            }
+        }
         Outcome out;
         if (def == null) {
             out = new Outcome(null, null, new ToolError(ErrorCode.NOT_FOUND, "Unknown tool '" + name + "'",

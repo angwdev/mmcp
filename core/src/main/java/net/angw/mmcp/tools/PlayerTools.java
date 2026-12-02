@@ -258,7 +258,7 @@ public final class PlayerTools {
         out.add(ToolDef.builder("player_moderate")
                 .title("Moderate a player")
                 .description("""
-                        kick {reason?}, ban {reason?, duration_seconds? (omit = permanent)}, unban, whitelist_add, \
+                        Kicks, bans, unbans or whitelists a player (no op/deop: use command_run). kick {reason?}, ban {reason?, duration_seconds? (omit = permanent)}, unban, whitelist_add, \
                         whitelist_remove. DESTRUCTIVE and two-step: the first call previews, the second (with \
                         confirm_token) executes. Moderation plugins (EssentialsX, ChatControl, Jails) have their own tools/commands.""")
                 .schema(TwoStep.schema(Schema.object()

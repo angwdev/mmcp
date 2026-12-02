@@ -171,7 +171,7 @@ final class BlockScanFill {
         out.add(ToolDef.builder("block_scan")
                 .title("Scan an area")
                 .description("""
-                        Looks at many blocks at once. Box: min+max, around+radius, or around_entity (player or agent body) + radius.
+                        Finds blocks by type, counts blocks, or maps an area as top-down layers. Box: min+max, around+radius, or around_entity (player or agent body) + radius.
                         - histogram: block counts in the box
                         - find {types}: nearest blocks matching ids or globs (e.g. ["diamond_ore", "*_log"]), with distance and direction
                         - layers: ASCII top-down slices (rows north→south = z increasing, columns west→east = x increasing; \

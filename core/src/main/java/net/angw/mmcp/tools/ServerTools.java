@@ -58,6 +58,7 @@ public final class ServerTools {
         REGISTRIES.put("damage_type", RegistryKey.DAMAGE_TYPE);
         REGISTRIES.put("structure", RegistryKey.STRUCTURE);
         REGISTRIES.put("villager_profession", RegistryKey.VILLAGER_PROFESSION);
+        REGISTRIES.put("poi", RegistryKey.POINT_OF_INTEREST_TYPE);
     }
 
     private static final Pattern TOKEN = Pattern.compile("mmcp_[A-Za-z0-9_\\-]{16,}");
@@ -117,7 +118,7 @@ public final class ServerTools {
                 .title("Search game registries")
                 .description("""
                         Finds valid ids in a game registry by substring: block, item, entity_type, biome, enchantment, effect, \
-                        potion, sound, particle, attribute, game_rule, damage_type, structure, villager_profession. \
+                        potion, sound, particle, attribute, game_rule, damage_type, structure, villager_profession, poi (world_locate). \
                         For blocks, include_states shows the default block-state string (properties you can set).""")
                 .schema(Schema.object()
                         .req("registry", Schema.enumOf("Registry", new ArrayList<>(REGISTRIES.keySet())))

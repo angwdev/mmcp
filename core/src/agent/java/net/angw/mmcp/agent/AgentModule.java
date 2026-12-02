@@ -416,42 +416,25 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
             long t = w.getTime();
             m.put("time", (t >= 13000 && t < 23000 ? "night" : "day") + " (" + t + ")");
             m.put("weather", w.isThundering() ? "thunder" : w.hasStorm() ? "rain" : "clear");
-            List<Map<String, Object>> npcs = namedNpcs(e, 48, 15);
-            if (!npcs.isEmpty()) m.put("npcs_around", npcs);
         }
         return m;
     }
 
-    /**
-     * Citizens NPCs (other plugins' and the server's, not bodies) within {@code range} blocks, nearest first: players
-     * call them by name ("make Dame stop"), and a name that is also a word ("dame" is Spanish for "give me") is only
-     * understood when the model knows the NPC exists. Names are the owner's text, so they are marked untrusted.
-     */
-    private static List<Map<String, Object>> namedNpcs(LivingEntity e, double range, int max) {
-        List<Map<String, Object>> out = new ArrayList<>();
+    @Override
+    public Map<String, Object> snapshot(String name, int radius, UUID askingPlayer) {
+        Map<String, Object> m = snapshot(name, radius);
+        Body b = body(name);
+        LivingEntity e = b.living();
+        Player p = askingPlayer == null ? null : Bukkit.getPlayer(askingPlayer);
+        if (e == null) return m;
         try {
-            Location l = e.getLocation();
-            List<NPC> found = new ArrayList<>();
-            for (NPC n : CitizensAPI.getNPCRegistry()) {
-                Entity x = n.isSpawned() ? n.getEntity() : null;
-                if (x != null && x.getWorld() == l.getWorld() && x.getLocation().distanceSquared(l) <= range * range) found.add(n);
-            }
-            found.sort(Comparator.comparingDouble(n -> n.getEntity().getLocation().distanceSquared(l)));
-            for (NPC n : found) {
-                if (out.size() >= max) break;
-                Location xl = n.getEntity().getLocation();
-                Map<String, Object> o = new LinkedHashMap<>();
-                o.put("npc_id", n.getId());
-                o.put("name", Untrusted.wrap("npc_name", n.getName()));
-                o.put("distance", Math.round(xl.distance(l)));
-                o.put("at", Map.of("x", xl.getBlockX(), "y", xl.getBlockY(), "z", xl.getBlockZ()));
-                out.add(o);
-            }
+            Situation.add(m, e, p, bodies.keySet());
         } catch (RuntimeException | LinkageError ex) {
-            // Citizens busy reloading: the snapshot goes without it
+            s.logger().fine("situation for the snapshot skipped: " + ex);
         }
-        return out;
+        return m;
     }
+
 
     @Override
     public Location location(String name) {
@@ -856,6 +839,7 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
         world = new WorldActions(this, actions, s);
         out.addAll(world.tools());
         out.addAll(new MemoryTools(this, s).tools());
+        out.addAll(new BuildTools(this, s).tools());
         out.add(ToolDef.builder("agent_observe")
                 .title("Agent: observe")
                 .description("""
@@ -864,10 +848,15 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
                         (ores, logs, doors and redstone grouped per type: the nearest one plus a count) \
                         (containers, doors, beds, workstations, ores, logs, liquids, signs) nearest first with distance and \
                         direction relative to its facing (ahead/left/behind-right...) plus absolute coordinates, and \
-                        events since the last observe (chat, players, hits on the body). Without name: lists bodies.""")
+                        events since the last observe (chat, players, hits on the body). Without name: lists bodies.
+                        situation: true adds named_around (named players, NPCs with npc_id, named mobs within 48 \
+                        blocks), signs_near (sign text) and, with player, that player's view: where they are from the \
+                        body, what they look at (block or entity, sign text), what they hold.""")
                 .schema(Schema.object()
                         .prop("name", Schema.string("Body name (omit to list bodies)"))
-                        .prop("radius", Schema.integer("Entity scan radius (default 16)").range(1, 48)))
+                        .prop("radius", Schema.integer("Entity scan radius (default 16)").range(1, 48))
+                        .prop("situation", Schema.bool("Also named things around, signs, and the player's view"))
+                        .prop("player", Schema.string("situation: the player whose view to include (online)")))
                 .effect(Effect.READ)
                 .handler(this::observe));
         return out;
@@ -1103,7 +1092,18 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
                 m.put("max_bodies", s.config().maxBodies());
                 return m;
             }
-            return describe(body(name), radius, ctx);
+            Body b = body(name);
+            Map<String, Object> m = describe(b, radius, ctx);
+            if (a.bool("situation", false) || a.has("player")) {
+                Player p = null;
+                if (a.has("player")) {
+                    p = Bukkit.getPlayerExact(a.string("player"));
+                    if (p == null) throw ToolError.notFound("Player '" + a.string("player") + "' is not online");
+                }
+                LivingEntity e = b.living();
+                if (e != null) Situation.add(m, e, p, bodies.keySet());
+            }
+            return m;
         });
         return ToolResult.of(out);
     }

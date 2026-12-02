@@ -43,6 +43,8 @@ Anyone with `mmcp.agent.order` can make the body do anything its allowed tools c
 | `/agent new` | Starts a new conversation: the agent no longer sees this one's exchanges, only a short summary. |
 | `/agent history` | Your current conversation and the summaries of your last five. |
 | `/agent forget` | The agent forgets your exchanges and conversation summaries (its notes about the world stay). |
+| `/agent retry` | Sends your last message again (after a failed or cancelled task). |
+| `/agent undo` | The agent forgets your last exchange (what you said and its answer). What it did in the world stays done. |
 | `/agent off` / `/agent on` | Switch the agent off for everyone (stops bodies, refuses tasks) or back on. Needs `mmcp.agent.manage`; survives restarts. |
 
 `stop`, `cancel`, `status`, `new`, `history`, `forget`, `on` and `off` count only when they are the whole text. `/agent stop following me`
@@ -329,7 +331,7 @@ it can do. Give Hermes a token limited to what in-game tasks need, and keep `sec
 | `max-output-tokens` | `16000` | Per model call. |
 | `task-timeout-seconds` | `300` | Wall-clock limit per task. |
 | `max-tasks-per-hour` | `30` | Server-wide cap on started tasks. |
-| `snapshot-radius` | `8` | Each task starts with an `agent_observe` snapshot (this radius) plus time and weather; `0` = off. |
+| `snapshot-radius` | `8` | Each task starts with an `agent_observe` snapshot (this radius) plus time and weather, and the situation around the player who gave the order: where they are from the body, what they look at (block, entity or sign text) and hold, every named player, NPC (with its id) and named mob within 48 blocks of either, and nearby sign text. `0` = off. |
 | `cache-ttl` | `5m` | How long Claude caches the tools and system prompt: `5m` or `1h` (Claude only). |
 
 The default tools are `agent_*` except `agent_spawn` and `agent_despawn`, plus `job_status`,
@@ -406,12 +408,28 @@ The `agent_*` tools, usable from an MCP client or the in-game LLM:
 | `agent_craft` | Craft from the body's inventory with the server's recipes; 3x3 recipes need a crafting table within reach. |
 | `agent_sign` | Write up to four lines on a sign (front or back, glowing, dye colour). |
 | `agent_trade` | List a villager's or wandering trader's offers and trade, paying from the body's inventory. |
+| `agent_build` | Build a structure file, a copy of an area or a block list block by block, as a job; survey, mark, pause/resume/cancel, status, undo. See [Building](#building-agent_build). |
 | `agent_behavior` | Standing orders the body follows on its own between tasks, without the model (Citizens AI): stay, wander around home or patrol points; guard (fight hostile mobs, chosen mobs or players that come near, region PVP rules apply); greet (walk up to a player who approaches, stand in front of them facing them, say a line, go back to roaming when they leave); look at nearby players. Paused while the body runs an action, follows or rides; kept across restarts. |
+| `agent_chat` | Say a line in public chat. |
+| `agent_shape` | Change form: any animal or monster, or back to player. |
 
 While a body is busy with a task, a new `/agent` order waits and runs next (at most 3 waiting, one per player; a newer
 order replaces the same player's waiting one; `/agent stop` cancels the task and the waiting orders).
-| `agent_chat` | Say a line in public chat. |
-| `agent_shape` | Change form: any animal or monster, or back to player. |
+
+With `agent.orders.busy: interrupt`, your own new message stops your running task instead of waiting: the new task is
+told what was stopped, so "no, the other one" redirects the work. Other players' orders always wait. While a task
+runs, the action bar shows the tool the agent is using ("Agent · npc_edit…"; `agent.orders.progress: false` hides it).
+
+When the agent asks a question with a few clear answers, they appear as buttons under its reply: one click answers
+(only the player who was asked can click; the first click counts, for 10 minutes). The model asks for them with a last
+line `Options: first | second` in its reply. A reply of only `[SILENT]` or `NO_REPLY` sends nothing.
+
+How the agent reads an order: it works out what the order is about (its own body, another NPC, a player, a mob, a
+block, the place) from the situation above and from memory. It reads "here", "this" and "aquí" as the player's spot or
+what they look at, and a short reply as a continuation of the last exchange. When two readings would lead to different
+results and a wrong guess would cost work or be hard to undo, it asks one short question; otherwise it acts and says
+what it assumed. Before replacing something a player set up, it notes what was there and prefers backups
+(`npc_restore`) over asking for the work again.
 
 Bodies are Citizens NPCs in MMCP's own registry (`mmcp-agents`), not in Citizens' saves, so `/npc` commands need
 the registry flag to find them: look at the body and type `/npc select --registry mmcp-agents` (or
@@ -419,6 +437,50 @@ the registry flag to find them: look at the body and type `/npc select --registr
 
 Bodies come back after a restart or `/mmcp reload`, in the same place, form and skin
 (`agent.persist-bodies`, saved in `plugins/MMCP/bodies.yml`). `agent_despawn` removes a body for good.
+
+### Building (`agent_build`)
+
+The body builds one block at a time, like a player would: it walks to a spot within reach of each block (teleporting
+there when it gets stuck), faces the block, swings and sets it. Bottom layer first, row by row; torches, doors, rails,
+redstone, plants, signs, carpets and beds after every solid block, so their support is already there; fluids last.
+Blocks that are already right are skipped. Placing fires `BlockPlaceEvent` (removing fires `BlockBreakEvent`) for the
+body, so protection plugins can refuse a block and loggers such as CoreProtect record it; MMCP's region check runs
+first. Only inside the geofence and in loaded chunks.
+
+One source per call:
+
+| Source | Example |
+|--------|---------|
+| `structure` | `"house"` = `plugins/MMCP/structures/house.nbt` (`agent.build.structures-folder`); with a namespace, `"minecraft:igloo/top"` or `"mypack:tower"`, from the world's `generated/<ns>/structures` (saved with structure blocks) and data packs, vanilla structures included. A plain name not in the folder is tried as `minecraft:<name>` too. |
+| `from` | `{"min": {"x":50,"y":-60,"z":50}, "max": {"x":54,"y":-56,"z":54}}`: copies the area as it is now (block states only: container contents and sign text are not copied). |
+| `blocks` | `[{"x":0,"y":0,"z":0,"block":"stone"}, {"x":0,"y":1,"z":0,"block":"oak_stairs[facing=east]"}]`: offsets, at most `max-inline-blocks`. |
+
+`at` is where the build's lowest north-west corner goes. `rotation` (0, 90, 180, 270, clockwise seen from above) and
+`mirror` (`left_right` flips north-south, `front_back` flips east-west, applied before the rotation) turn the
+positions and every block's facing; the turned build still starts at `at`.
+
+| Action | Does |
+|--------|------|
+| `list` | Structure files in the folder and in the worlds' `generated` folders. |
+| `survey` | Size, block count, materials needed (one door per door, two slabs per double slab) and what the body's inventory lacks; with `at`, how many blocks are already right, how many are in the way, and the box. |
+| `mark` | Outlines the box with particles for `mark-seconds`; places nothing. |
+| `start` | A job (`job_status` / `job_cancel`, BUSY unless `replace: true`). `clear: true` first removes blocks in the way (no drops; containers holding items are left alone) and empties what the source has as air. `use_inventory: true` takes the items from the body's inventory, holding each one as it places it, and refuses to start when any are short; without it, building is free, like creative mode. |
+| `pause` / `resume` | Ends the job and keeps the build's place; `resume` continues with a new job. A build stopped any other way (`agent_stop`, another action, a timeout) can be resumed too. |
+| `cancel` | Drops the rest of the build; what was placed stays (undo removes it). |
+| `status` | Progress (done/total, percent, current layer), counts (placed, already right, blocked, forbidden, unreachable, missing items), the missing items, the job id, and how many positions undo would restore. |
+| `undo` | A job that puts back what the body's latest build changed, last block first. A position somebody changed since is left as it is (`changed_since`). With `use_inventory` the body gets the items back. Only the latest build per body is remembered, in memory (gone after a restart). |
+
+Settings, under `agent.build`:
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `structures-folder` | `structures` | Where plain structure names are looked up, relative to `plugins/MMCP` (or absolute). |
+| `blocks-per-second` | `4` | Blocks placed or removed per second once in reach (0.5-40). |
+| `max-blocks` | `32768` | Most positions one build may cover (a copied area's whole volume); undo remembers as many. |
+| `max-inline-blocks` | `4096` | Most entries of an inline `blocks` list. |
+| `stuck-seconds` | `6` | A body that gets no closer to its spot for this long is stuck. |
+| `stuck-teleport` | `true` | A stuck body teleports to the spot; `false` skips the block (`unreachable`). |
+| `mark-seconds` | `15` | How long `mark` shows the outline. |
 
 ### Shape-changing (`agent_shape`)
 

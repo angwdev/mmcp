@@ -296,6 +296,20 @@ public final class AgentMemory {
         return n == null ? player.toString() : n;
     }
 
+    /** Removes the player's newest exchange and returns it; null when there is none. */
+    public Turn undoLastTurn(UUID player) {
+        List<Turn> last = turns(player, 1);
+        if (last.isEmpty()) return null;
+        int n = run(c -> {
+            try (PreparedStatement p = c.prepareStatement(
+                    "DELETE FROM turns WHERE id = (SELECT id FROM turns WHERE player = ? ORDER BY id DESC LIMIT 1)")) {
+                p.setString(1, player.toString());
+                return p.executeUpdate();
+            }
+        });
+        return n == 0 ? null : last.getFirst();
+    }
+
     /** Forgets the player's exchanges; returns how many were dropped. */
     public int clearTurns(UUID player) {
         return run(c -> {

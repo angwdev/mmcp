@@ -203,6 +203,7 @@ public final class MmcpPlugin extends JavaPlugin {
             core.addAll(BlockTools.create(services));
             core.addAll(EventTools.create(services));
             core.addAll(WorldTools.create(services));
+            core.add(net.angw.mmcp.tools.LocateTool.create(services));
             core.addAll(FileTools.create(services));
             core.addAll(EntityTools.create(services));
             core.addAll(PlayerTools.create(services));

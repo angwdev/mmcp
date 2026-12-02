@@ -46,7 +46,38 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class LlmAgent {
     public record Started(boolean ok, String message) {}
 
-    private record Running(String id, String player, String order, long startedMs, Future<?> future, AtomicBoolean cancelled) {}
+    private record Running(String id, String player, String order, long startedMs, Future<?> future, AtomicBoolean cancelled,
+                           UUID playerId, String body) {}
+
+    /** Words a model replies with to say nothing (Hermes' silence tokens): nothing is sent to the player. */
+    static boolean silent(String reply) {
+        String t = reply == null ? "" : reply.strip().replace("[", "").replace("]", "").replace('_', ' ').toUpperCase(Locale.ROOT);
+        return t.equals("SILENT") || t.equals("NO REPLY");
+    }
+
+    /**
+     * Shows the asking player which tool their task is using (action bar). Local tasks call with the task's own
+     * session; a remote model calls over its MCP connection, so while exactly one task runs its calls are that
+     * task's.
+     */
+    private void showProgress(String tool, CallContext ctx) {
+        if (!net.angw.mmcp.core.Tunables.get().showProgress() || running.isEmpty()) return;
+        String sid = ctx.sessionId() == null ? "" : ctx.sessionId();
+        Running target = null;
+        List<Running> live = new ArrayList<>();
+        for (Running r : running.values()) {
+            if (r.future().isDone() || r.playerId() == null) continue;
+            live.add(r);
+            if (sid.equals("llm:" + r.id())) target = r;
+        }
+        if (target == null && !sid.startsWith("llm:") && live.size() == 1 && cfg.toolMode() == LlmConfig.ToolMode.REMOTE) target = live.getFirst();
+        if (target == null) return;
+        Running t = target;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            Player p = Bukkit.getPlayer(t.playerId());
+            if (p != null) p.sendActionBar(Component.text(t.body() + " · " + tool + "…", net.kyori.adventure.text.format.NamedTextColor.GRAY));
+        });
+    }
 
     /** An order that came while its body was busy; it starts when the body's task ends. */
     private record Waiting(UUID player, String body, List<String> bodies, String order, AgentInbox.Via via,
@@ -97,6 +128,7 @@ public final class LlmAgent {
         this.mainThread = mainThread;
         this.orders = orders;
         this.registry = registry;
+        registry.watchCalls(this::showProgress);
         this.events = events;
         this.audit = audit;
         this.logger = plugin.getLogger();
@@ -196,6 +228,17 @@ public final class LlmAgent {
         if (problem != null || b == null) return new Started(false, "The in-game LLM is off: " + problem + ".");
         String key = body.toLowerCase(Locale.ROOT);
         Running cur = running.get(key);
+        if (cur != null && !cur.future().isDone() && net.angw.mmcp.core.Tunables.get().busyInterrupt()
+                && player.getUniqueId().equals(cur.playerId())) {
+            // Interrupt mode: the player's own new message replaces their running task, and the model is told what
+            // was stopped, so "no, the other one" or "wait, also..." redirects the work instead of waiting behind it.
+            cur.cancelled().set(true);
+            cur.future().cancel(true);
+            running.remove(key, cur);
+            return start0(player, body, bodies, "(You stopped your previous task to send this; it was: \""
+                    + clip(cur.order()) + "\". Check what it already did before redoing anything.)\n" + order,
+                    via, session, render);
+        }
         if (cur != null && !cur.future().isDone()) {
             // Waits instead of being lost: a player who adds to their order while it runs ("and also...") is common.
             Waiting prev;
@@ -235,7 +278,7 @@ public final class LlmAgent {
             f = pool.submit(() -> {
                 try {
                     TaskResult r = execute(b, c, CURRENT, id, body, bodies, asker, order, startedMs, cancelled);
-                    tell(asker.id(), render.apply(body, clip(r.reply())));
+                    if (!silent(r.reply())) tell(asker.id(), render.apply(body, clip(r.reply())));
                 } finally {
                     registry.unpinGrant(grantKey);
                     endSession(asker.id(), session);
@@ -246,7 +289,7 @@ public final class LlmAgent {
             registry.unpinGrant(grantKey);
             throw e;
         }
-        running.put(key, new Running(id, asker.name(), order, startedMs, f, cancelled));
+        running.put(key, new Running(id, asker.name(), order, startedMs, f, cancelled, asker.id(), body));
         return new Started(true, body + " is on it.");
     }
 
@@ -343,7 +386,7 @@ public final class LlmAgent {
         if (o != null && (snapshot || remembers)) {
             try {
                 Object[] got = mainThread.call(() -> new Object[]{
-                        snapshot ? o.snapshot(body, c.snapshotRadius()) : null, place(o.location(body))});
+                        snapshot ? o.snapshot(body, c.snapshotRadius(), asker.id()) : null, place(o.location(body))});
                 @SuppressWarnings("unchecked")
                 Map<String, Object> s0 = (Map<String, Object>) got[0];
                 snap = s0;
@@ -524,7 +567,7 @@ public final class LlmAgent {
         AtomicBoolean cancelled = new AtomicBoolean();
         Future<?> f = pool.submit(() -> new Bench(this, b, c, o, body, profiles, sender, cancelled).run());
         running.put(body.toLowerCase(Locale.ROOT),
-                new Running("bench", sender.getName(), "benchmark", System.currentTimeMillis(), f, cancelled));
+                new Running("bench", sender.getName(), "benchmark", System.currentTimeMillis(), f, cancelled, null, body));
         return new Started(true, "Benchmark started on " + body + " (" + profiles.size() * Bench.CASES.size()
                 + " tasks; this spends API tokens). Results follow here and in plugins/MMCP/bench/.");
     }

@@ -30,7 +30,7 @@ if [ -z "$MODULES_DIR" ]; then
   for d in ../mmcp-modules ../MMCP-modules; do [ -d "$d/modules" ] && MODULES_DIR="$d" && break; done
 fi
 if [ "$BUILD" = 1 ]; then
-  ./gradlew -q jar
+  ./gradlew -q jar ${MMCP_GRADLE_ARGS:-}
   [ -n "$MODULES_DIR" ] && (cd "$MODULES_DIR" && ./gradlew -q jar)
 fi
 JAR=core/build/libs/MMCP.jar

@@ -4,7 +4,7 @@
 
 # Layout version. MMCP adds settings from newer releases automatically (with a backup of the old
 # file as config.yml.bak-<time>); leave this number alone.
-config-version: 9
+config-version: 12
 
 http:
   # Address Jetty binds inside the server/container. Expose it privately only
@@ -144,6 +144,9 @@ limits:
   fill-blocks-per-tick: 4096
   # Largest volume block_scan reads in one call (min 4096).
   scan-max-volume: 262144
+  # Farthest world_locate searches for a structure or biome, in blocks (64-30000). Big searches can stall the
+  # server for a moment, like /locate does; points of interest (beds, workstations) stop at 256 blocks.
+  locate-max-radius: 3200
   # DESTRUCTIVE calls allowed per minute, server-wide.
   destructive-per-minute: 10
   # Most bytes file_read returns, and most file_write accepts. 1024-67108864.
@@ -184,6 +187,11 @@ agent:
     cooldown-ms: 3000
     # Longest task text, in characters. 20-8000.
     max-chars: 500
+    # A player's new message while their own task still runs: queue (runs after it) or interrupt (stops the
+    # running task and starts the new one, telling the model what was stopped). Other players' orders always queue.
+    busy: queue
+    # Show the player which tool the agent is using while it works (action bar).
+    progress: true
   # Bring bodies back after a restart or /mmcp reload, where they were, in the same form and skin.
   # Saved in plugins/MMCP/bodies.yml. agent_despawn forgets a body.
   persist-bodies: true
@@ -235,6 +243,24 @@ agent:
       air-gap: 3
       # Momentum a flying body keeps per tick; higher = faster flight. 0.5-0.95.
       flight-gain: 0.9
+  # agent_build: a body builds a structure file, a copy of an area, or a short block list, block by block.
+  build:
+    # Where named structure files (<name>.nbt) are looked up, relative to plugins/MMCP (or an absolute path).
+    # Names with a namespace (minecraft:igloo/top, mypack:house) come from the world's generated/<ns>/structures
+    # folder (/structure save, structure blocks) and from data packs.
+    structures-folder: structures
+    # Blocks a body places (or removes) per second once it stands within reach. 0.5-40.
+    blocks-per-second: 4
+    # Most positions one build may cover (for a copied area: its whole volume). Undo remembers that many. 64-1048576.
+    max-blocks: 32768
+    # Most blocks an inline block list may hold. 16-65536.
+    max-inline-blocks: 4096
+    # A body that gets no closer to the spot it must stand on for this long is stuck. 1-120.
+    stuck-seconds: 6
+    # A stuck body teleports to that spot (inside the geofence); false = it skips the block instead.
+    stuck-teleport: true
+    # How long agent_build mark outlines the build with particles, in seconds. 1-300.
+    mark-seconds: 15
   # What the agent remembers between tasks, so it knows what it built, which animals it looked after,
   # and what each player asked it before. Kept in MMCP's database (storage:).
   #   - Conversation: each player's recent exchanges with the agent. Shown only in that player's tasks.

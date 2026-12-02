@@ -1,0 +1,26 @@
+name: MMCP
+version: "${version}"
+main: net.angw.mmcp.MmcpPlugin
+loader: net.angw.mmcp.MmcpLoader
+api-version: '26.3'
+description: Embedded MCP server exposing the Paper API, installed plugin APIs and an NPC agent body.
+author: angw
+load: POSTWORLD
+# Citizens: the agent body (optional). join-classpath lets the agent code use Citizens' classes.
+# Integrations are addon plugins that depend on MMCP, so they load after it.
+dependencies:
+  server:
+    Citizens:
+      load: BEFORE
+      required: false
+      join-classpath: true
+permissions:
+  mmcp.admin:
+    description: Manage MMCP (status, tokens, pause/resume, reload).
+    default: op
+  mmcp.agent.order:
+    description: Give the agent body tasks with /agent (including tasks the in-game LLM runs).
+    default: op
+  mmcp.agent.manage:
+    description: Switch the agent on or off for everyone with /agent on|off.
+    default: op

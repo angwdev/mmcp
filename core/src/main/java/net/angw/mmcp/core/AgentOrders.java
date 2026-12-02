@@ -31,6 +31,14 @@ public interface AgentOrders {
     /** What an in-game LLM task starts with: the body's agent_observe view plus time and weather. */
     Map<String, Object> snapshot(String body, int radius);
 
+    /**
+     * The snapshot plus the situation around the player who gave the order: where they are from the body, what they
+     * look at and hold, the named players, NPCs and mobs around either of them, and nearby sign text. Main thread.
+     */
+    default Map<String, Object> snapshot(String body, int radius, java.util.UUID askingPlayer) {
+        return snapshot(body, radius);
+    }
+
     /** Where the body is now, or null when it isn't spawned. */
     Location location(String body);
 
