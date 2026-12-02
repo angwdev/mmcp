@@ -1,5 +1,6 @@
 package net.angw.mmcp.llm;
 
+import net.angw.mmcp.core.Tunables;
 import com.openai.client.OpenAIClient;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import com.openai.core.JsonValue;
@@ -37,7 +38,7 @@ final class OpenAiBackend implements Backend {
         OpenAIOkHttpClient.Builder b = OpenAIOkHttpClient.builder()
                 // Local servers (Ollama, LM Studio) take no key, but the SDK needs a non-empty one.
                 .apiKey(key.isEmpty() ? "none" : key)
-                .timeout(Duration.ofSeconds(Math.min(cfg.taskTimeoutSeconds(), 600)))
+                .timeout(Duration.ofSeconds(Math.min(cfg.taskTimeoutSeconds(), Tunables.get().llmRequestTimeoutSeconds())))
                 .maxRetries(2);
         if (!cfg.baseUrl().isEmpty()) b.baseUrl(cfg.baseUrl());
         this.client = b.build();

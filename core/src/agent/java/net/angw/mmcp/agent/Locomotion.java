@@ -1,5 +1,6 @@
 package net.angw.mmcp.agent;
 
+import net.angw.mmcp.core.Tunables;
 import java.util.Set;
 import net.citizensnpcs.api.ai.NavigatorParameters;
 import net.citizensnpcs.api.ai.PathfinderType;
@@ -22,17 +23,10 @@ import org.bukkit.util.Vector;
  * and finding a safe place to land a teleport. Main thread; reads loaded chunks only.
  */
 final class Locomotion {
-    /** How far around a teleport target a landing spot is searched, in blocks. */
-    static final int SPOT_RADIUS = 4;
-    /** A point with no support this many blocks below it counts as mid-air. */
-    private static final int AIR_GAP = 3;
-    private static final float FLIGHT_GAIN = 0.9f;
-    /** Swimming, in blocks per tick: forward speed, rise or dive rate, and the push that lifts a body up a bank. */
-    private static final double SWIM_SPEED = 0.2;
-    private static final double SWIM_RISE = 0.12;
-    private static final double CLIMB = 0.42;
-    /** A land body dives for an underwater goal only when it is this close horizontally. */
-    private static final double DIVE_WITHIN = 3;
+    /** agent.movement.tuning: landing radius, air gap, flight gain, swimming speeds (see {@link Tunables.Motion}). */
+    static Tunables.Motion motion() {
+        return Tunables.get().motion();
+    }
 
     /** Forms that travel through the air. Paper's {@code Flying} marker is deprecated for removal, hence by name. */
     private static final Set<String> FLYING_FORMS = Set.of(
@@ -71,12 +65,14 @@ final class Locomotion {
     /**
      * The navigator speed modifier for a flying leg. Citizens' flying strategy multiplies the body's
      * velocity by {@code baseSpeed * modifier} every tick, so the product has to stay below 1 or the
-     * body accelerates without end; {@value #FLIGHT_GAIN} gives about 5 blocks a second.
+     * body accelerates without end; the default flight-gain 0.9 gives about 5 blocks a second.
      *
      * @param speed the caller's speed multiplier (1 = normal)
      */
     static float flightModifier(NavigatorParameters params, float speed) {
-        float gain = Math.clamp(FLIGHT_GAIN + 0.03f * (speed - 1f), 0.75f, 0.93f);
+        // The bounds scale with flight-gain (0.75..0.93 at its default 0.9) and stay below 1 for any allowed value.
+        float base = motion().flightGain();
+        float gain = Math.clamp(base + 0.03f * (speed - 1f), base * 0.75f / 0.9f, base * 0.93f / 0.9f);
         return gain / Math.max(0.05f, params.baseSpeed());
     }
 
@@ -114,7 +110,7 @@ final class Locomotion {
         int x = l.getBlockX(), z = l.getBlockZ();
         if (w == null || !w.isChunkLoaded(x >> 4, z >> 4)) return false;
         int top = Math.min(l.getBlockY(), w.getMaxHeight() - 1);
-        for (int y = top; y >= Math.max(w.getMinHeight(), top - AIR_GAP); y--) {
+        for (int y = top; y >= Math.max(w.getMinHeight(), top - motion().airGap()); y--) {
             Block b = w.getBlockAt(x, y, z);
             if (!b.isPassable() || b.isLiquid()) return false;
         }
@@ -160,16 +156,17 @@ final class Locomotion {
         double ux = flat < 0.05 ? 0 : dx / flat, uz = flat < 0.05 ? 0 : dz / flat;
         World w = pos.getWorld();
         int x = pos.getBlockX(), y = pos.getBlockY(), z = pos.getBlockZ();
-        double speed = SWIM_SPEED;
+        Tunables.Motion mo = motion();
+        double speed = mo.swimSpeed();
         double vy;
-        if (aquatic || (flat < DIVE_WITHIN && inWater(goal))) {
-            vy = Math.clamp((goal.getY() - pos.getY()) * 0.2, -SWIM_RISE, SWIM_RISE);
+        if (aquatic || (flat < mo.diveWithin() && inWater(goal))) {
+            vy = Math.clamp((goal.getY() - pos.getY()) * 0.2, -mo.swimRise(), mo.swimRise());
             if (aquatic && vy > 0 && !isWater(w.getBlockAt(x, y + 1, z))) vy = 0;
         } else if (bankAhead(w, pos, ux, uz)) {
-            vy = CLIMB;
-            speed = SWIM_SPEED / 2;
+            vy = mo.climb();
+            speed = mo.swimSpeed() / 2;
         } else {
-            vy = isWater(w.getBlockAt(x, (int) Math.floor(pos.getY() + 1.2), z)) ? SWIM_RISE : 0;
+            vy = isWater(w.getBlockAt(x, (int) Math.floor(pos.getY() + 1.2), z)) ? mo.swimRise() : 0;
         }
         e.setFallDistance(0);
         e.setVelocity(new Vector(ux * speed, vy, uz * speed));
@@ -200,18 +197,19 @@ final class Locomotion {
      * The spot nearest {@code target} where a body can be put down: two free blocks, something to
      * stand on (or water to float in, or nothing at all for a body that flies), no hazard, and at
      * least {@code keepAway} blocks from the target itself. Null when there is none within
-     * {@link #SPOT_RADIUS} blocks.
+     * agent.movement.tuning.landing-search-radius blocks.
      */
     static Location safeSpot(Location target, boolean canFly, boolean aquatic, double keepAway) {
         World w = target.getWorld();
         int tx = target.getBlockX(), ty = target.getBlockY(), tz = target.getBlockZ();
         Location best = null;
         double bestScore = Double.MAX_VALUE;
-        for (int dx = -SPOT_RADIUS; dx <= SPOT_RADIUS; dx++) {
-            for (int dz = -SPOT_RADIUS; dz <= SPOT_RADIUS; dz++) {
+        int r = motion().landingRadius();
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
                 int x = tx + dx, z = tz + dz;
                 if (!w.isChunkLoaded(x >> 4, z >> 4)) continue;
-                for (int dy = -SPOT_RADIUS; dy <= SPOT_RADIUS; dy++) {
+                for (int dy = -r; dy <= r; dy++) {
                     int y = ty + dy;
                     if (y <= w.getMinHeight() || y >= w.getMaxHeight() - 1) continue;
                     // Height differences count double: a spot beside the target beats one above or below it.

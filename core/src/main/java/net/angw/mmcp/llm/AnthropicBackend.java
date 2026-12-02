@@ -1,5 +1,6 @@
 package net.angw.mmcp.llm;
 
+import net.angw.mmcp.core.Tunables;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.anthropic.core.JsonValue;
@@ -39,7 +40,7 @@ final class AnthropicBackend implements Backend {
         this.cfg = cfg;
         AnthropicOkHttpClient.Builder b = AnthropicOkHttpClient.builder()
                 .apiKey(cfg.resolvedApiKey())
-                .timeout(Duration.ofSeconds(Math.min(cfg.taskTimeoutSeconds(), 600)))
+                .timeout(Duration.ofSeconds(Math.min(cfg.taskTimeoutSeconds(), Tunables.get().llmRequestTimeoutSeconds())))
                 .maxRetries(2);
         if (!cfg.baseUrl().isEmpty()) b.baseUrl(cfg.baseUrl());
         this.client = b.build();

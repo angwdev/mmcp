@@ -4,7 +4,7 @@
 
 # Layout version. MMCP adds settings from newer releases automatically (with a backup of the old
 # file as config.yml.bak-<time>); leave this number alone.
-config-version: 8
+config-version: 9
 
 http:
   # Address Jetty binds inside the server/container. Expose it privately only
@@ -23,6 +23,8 @@ http:
   idle-minutes: 30
   # Largest accepted request body in bytes (min 65536).
   max-request-bytes: 1048576
+  # When max-clients sessions are open, a new client may take the place of one quiet this long, in seconds. 10-86400.
+  stale-session-seconds: 120
 
 security:
   # Highest tier any token may use: READ, WRITE, DESTRUCTIVE or ADMIN.
@@ -73,6 +75,31 @@ backups:
 timeouts:
   # Max wait for one main-thread hop, in ms (min 500).
   main-thread-ms: 5000
+  # Threads that run tool calls off the main thread. 1-64. Restart to apply.
+  worker-threads: 4
+
+events:
+  # Server events kept for events_poll / events_wait (oldest dropped first). 256-1000000. Restart to apply.
+  buffer: 4096
+
+# Long-running tools (fills, scans, walks) return a job; job_status waits for it.
+jobs:
+  # How long a tool or job_status waits for a job when wait_seconds is not given, in seconds. 0-max-wait-seconds.
+  default-wait-seconds: 20
+  # The longest wait_seconds a client may ask for. 1-600. Tool descriptions show the value from startup.
+  max-wait-seconds: 60
+  # Finished jobs stay visible to job_status this long, in minutes. 1-10080.
+  keep-finished-minutes: 10
+
+# The audit log: plugins/MMCP/audit/<day>.jsonl, plus the searchable index (storage:).
+audit:
+  # Text arguments up to this many characters are logged as they are; longer ones (and any with a line
+  # break) as a hash and a size. 16-100000.
+  max-inline-chars: 200
+  # How often new audit lines are copied into the index, in seconds. 1-3600. Restart to apply.
+  index-every-seconds: 10
+  # How often rows past storage.audit-days / exchange-days are deleted, in hours. 1-168. Restart to apply.
+  prune-every-hours: 6
 
 commands:
   # Applies to command_run (ADMIN tier).
@@ -119,6 +146,13 @@ limits:
   scan-max-volume: 262144
   # DESTRUCTIVE calls allowed per minute, server-wide.
   destructive-per-minute: 10
+  # Most bytes file_read returns, and most file_write accepts. 1024-67108864.
+  file-read-bytes: 524288
+  file-write-bytes: 262144
+  # Longest doc page docs_get returns, in characters (longer pages are cut). 1000-1000000.
+  doc-chars: 24000
+  # Largest skill or doc file an addon jar may ship, in bytes. 65536-268435456. Applies when addons load.
+  knowledge-file-bytes: 4194304
 
 agent:
   # Bodies may only act inside these boxes, one per world: [minX, minZ, maxX, maxZ].
@@ -131,6 +165,19 @@ agent:
   reach: 4.5
   # Bodies that may exist at once (0 = none).
   max-bodies: 2
+  # Server ticks between two steps of a body (walking, following, digging). Lower = smoother and more CPU. 1-20.
+  # Applies when the agent module loads (restart).
+  body-tick: 2
+  # Most notable things (blocks, entities) agent_observe lists. 1-500.
+  observe-max-notable: 25
+  # How far ahead a body looks for where a thrown ender pearl lands, in blocks. 8-256.
+  pearl-range: 64
+  # /agent tasks and lines in the agent chat channel.
+  orders:
+    # A player waits this long between two tasks, in ms. 0-600000.
+    cooldown-ms: 3000
+    # Longest task text, in characters. 20-8000.
+    max-chars: 500
   # Bring bodies back after a restart or /mmcp reload, where they were, in the same form and skin.
   # Saved in plugins/MMCP/bodies.yml. agent_despawn forgets a body.
   persist-bodies: true
@@ -149,6 +196,39 @@ agent:
     # Player-shaped bodies may fly to a target in mid-air, such as a flying player. false = they stay
     # on the ground (and teleport, if allowed, when the target can only be reached by air).
     flight: true
+    # Fine-tuning of how bodies move. The defaults are tested; change them only to fix a problem you see.
+    # Speeds are in blocks per tick.
+    tuning:
+      # A follow teleport lands at least this far from the target, in blocks. 0.5-16.
+      follow-keep-away: 1.5
+      # Follow checks (2 a second) without progress, while behind, before a body counts as stuck. 2-200.
+      follow-stall-checks: 8
+      # agent_goto sprints legs longer than this, in blocks. 0-1000.
+      sprint-from: 10
+      # Speed multiplier while sprinting. 1-3.
+      sprint-speed: 1.3
+      # agent_goto travels in waypoints of at most this many blocks. 8-128.
+      leg-length: 32
+      # Body ticks a teleported body may take to show up at its landing spot. 5-400.
+      landing-ticks: 40
+      # A flier may overshoot its target by this much and still count as there, in blocks. 0-8.
+      flight-slack: 1.0
+      # Body ticks a swimmer may get no closer before it gives up. 10-1200.
+      swim-stall-ticks: 60
+      # Forward swimming speed. 0.05-1.
+      swim-speed: 0.2
+      # Rise or dive rate in water. 0.02-0.5.
+      swim-rise: 0.12
+      # Upward push that lifts a swimmer onto a bank. 0.1-1.
+      climb: 0.42
+      # A land body dives for an underwater goal only when this close horizontally, in blocks. 0-32.
+      dive-within: 3
+      # How far around a teleport target a safe landing spot is searched, in blocks. 1-16.
+      landing-search-radius: 4
+      # A point with no support this many blocks below it counts as mid-air. 1-64.
+      air-gap: 3
+      # Momentum a flying body keeps per tick; higher = faster flight. 0.5-0.95.
+      flight-gain: 0.9
   # What the agent remembers between tasks, so it knows what it built, which animals it looked after,
   # and what each player asked it before. Kept in MMCP's database (storage:).
   #   - Conversation: each player's recent exchanges with the agent. Shown only in that player's tasks.
@@ -169,6 +249,15 @@ agent:
     max-notes: 1000
     # Notes within this many blocks of the body or the player count as nearby. 8-1024.
     near-radius: 96
+    # Longest note, in characters (longer ones are cut). 50-4000.
+    max-note-chars: 300
+    # Each stored exchange keeps at most this much of what the player said, what the agent answered, and
+    # what it did, in characters. 50-8000.
+    max-said-chars: 500
+    max-reply-chars: 600
+    max-did-chars: 400
+    # Notes read for a place search before they are sorted by distance. 100-100000.
+    near-candidates: 2000
   # Conversations: a player's tasks belong to one conversation until they are quiet for idle-minutes,
   # type /agent new, or the server restarts. Each task then shows only this conversation's exchanges plus
   # short summaries of the earlier ones, so a player who comes back days later starts fresh. Players see
@@ -187,6 +276,14 @@ agent:
     summary-model: claude-haiku-5-5
     # Summaries of earlier conversations included in each task. 0-10.
     summaries-in-task: 2
+    # Longest summary, in characters. 100-8000.
+    summary-max-chars: 600
+    # Output tokens for one llm summary. 100-8000.
+    summary-max-output-tokens: 400
+    # Exchanges sent to the model for a summary; a longer conversation keeps its first and last ones. 6-1000.
+    summary-max-turns: 60
+    # How often quiet conversations are checked and closed, in seconds. 5-3600. Restart to apply.
+    check-every-seconds: 60
   # Talk to the agent without /agent: players with mmcp.agent.order join a ChatControl channel
   # (`/ch join agent write`) and type normally; every line goes to the agent as /agent would. Needs
   # ChatControl with a channel of this name (see docs/AGENT.md for a ready-made channel and format).
@@ -255,5 +352,9 @@ llm:
   max-output-tokens: 16000
   # Wall-clock limit per task in seconds, 30-3600.
   task-timeout-seconds: 300
+  # Longest wait for one model response, in seconds (also capped by task-timeout-seconds). 10-3600.
+  request-timeout-seconds: 600
+  # A tool result longer than this is cut before the model sees it, in characters. 1000-200000.
+  max-result-chars: 8000
   # Server-wide cap on started tasks per hour (cost guard).
   max-tasks-per-hour: 30

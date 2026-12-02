@@ -1,5 +1,6 @@
 package net.angw.mmcp.knowledge;
 
+import net.angw.mmcp.core.Tunables;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -31,7 +32,6 @@ import net.angw.mmcp.docsindex.DocsPack;
 public final class Knowledge {
     public static final String DOCS_PREFIX = "mmcp://docs/";
     public static final String SKILLS_PREFIX = "mmcp://skills/";
-    private static final int MAX_FILE_BYTES = 4 << 20;
 
     /** Opens a resource of an addon jar by its path (e.g. {@code mmcp/skills/index.txt}); null when missing. */
     @FunctionalInterface
@@ -160,8 +160,9 @@ public final class Knowledge {
     private static String read(Opener opener, String path) throws IOException {
         try (InputStream in = opener.open(path)) {
             if (in == null) return null;
-            byte[] b = in.readNBytes(MAX_FILE_BYTES + 1);
-            if (b.length > MAX_FILE_BYTES) throw new IOException(path + " is larger than " + MAX_FILE_BYTES + " bytes");
+            int max = Tunables.get().knowledgeFileBytes();
+            byte[] b = in.readNBytes(max + 1);
+            if (b.length > max) throw new IOException(path + " is larger than " + max + " bytes (limits.knowledge-file-bytes)");
             return new String(b, StandardCharsets.UTF_8);
         }
     }

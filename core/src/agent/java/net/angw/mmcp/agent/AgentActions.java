@@ -1,5 +1,6 @@
 package net.angw.mmcp.agent;
 
+import net.angw.mmcp.core.Tunables;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -143,8 +144,6 @@ final class AgentActions {
             Material.CARROT, Material.POTATO, Material.SWEET_BERRIES, Material.GLOW_BERRIES);
     /** How far vanilla lets a player use an item on a block, whatever agent.reach says. */
     private static final double VANILLA_REACH = 4.5;
-    /** How far ahead the landing spot of a thrown ender pearl is looked for. */
-    private static final double PEARL_RANGE = 64;
 
     /**
      * Whether using this item can change the world the way building does: a block, a bucket, flint
@@ -181,10 +180,10 @@ final class AgentActions {
     private void requirePearlInsideFence(Player e) {
         if (!m.fenced()) return;
         Location eye = e.getEyeLocation();
-        RayTraceResult rt = e.getWorld().rayTraceBlocks(eye, eye.getDirection(), PEARL_RANGE, FluidCollisionMode.NEVER, true);
+        RayTraceResult rt = e.getWorld().rayTraceBlocks(eye, eye.getDirection(), Tunables.get().pearlRange(), FluidCollisionMode.NEVER, true);
         if (rt == null) {
             throw new ToolError(ErrorCode.FORBIDDEN, "Cannot tell where the ender pearl would land: the body looks at nothing within "
-                    + (int) PEARL_RANGE + " blocks.", "agent_look at a block inside the geofence first.");
+                    + (int) Tunables.get().pearlRange() + " blocks (agent.pearl-range).", "agent_look at a block inside the geofence first.");
         }
         if (!m.insideGeofence(rt.getHitPosition().toLocation(e.getWorld()))) {
             throw new ToolError(ErrorCode.FORBIDDEN, "The ender pearl would land outside the agent geofence.");

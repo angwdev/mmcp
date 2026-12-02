@@ -1,5 +1,6 @@
 package net.angw.mmcp.agent;
 
+import net.angw.mmcp.core.Tunables;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -74,7 +75,7 @@ final class MemoryTools {
                         .req("action", Schema.enumOf("Action", "save", "forget"))
                         .prop("name", Schema.string("Body whose position 'here' means (default: the only body)"))
                         .prop("kind", Schema.enumOf("Kind of note", "build", "animal", "place", "player", "item", "other"))
-                        .prop("text", Schema.string("The fact, in one or two short sentences").maxLength(AgentMemory.MAX_NOTE_CHARS))
+                        .prop("text", Schema.string("The fact, in one or two short sentences").maxLength(Tunables.get().noteChars()))
                         .prop("here", Schema.bool("Store the body's current position"))
                         .prop("x", Schema.integer(null)).prop("y", Schema.integer(null)).prop("z", Schema.integer(null))
                         .prop("world", Schema.string(null))

@@ -135,7 +135,8 @@ also waits for that event of the first target plugin (Citizens loads its NPCs af
 matches its own and the minor is not newer. A refused addon shows in `mmcp_catalog` as
 `INCOMPATIBLE` with the reason. Minor versions only add to the API: 1.1 added roles
 (`Commands.check(ctx, …)`), 1.2 `AddonServices.entityHook`, 1.3 what MMCP's own modules needed to
-leave the core (below, and `Addon.readyEvent()`). An addon built against 1.3 does not load on an MMCP that offers 1.2.
+leave the core (below, and `Addon.readyEvent()`), 1.4 `AddonServices.config()`. An addon built against 1.4 does not
+load on an MMCP that offers 1.3.
 
 ## Tools
 
@@ -163,6 +164,13 @@ A tool is a `ToolDef` built with a name, description, JSON schema, tier and hand
   `Values.worldArg()` is the `world` argument MMCP's tools take; `Values.pos`, `blockPos`,
   `posWithRotation`, `round` and `services.describeItem` give results the same shape as MMCP's.
 - **Files of your own:** `services.dataDir()`, the addon plugin's data folder.
+- **Settings (API 1.4):** ship a commented `config.yml` at the root of the jar (`src/main/resources/config.yml`,
+  with `config-version: 1`) and read it with `services.config()`. MMCP writes it to the plugin's data folder on the
+  first start, adds keys a newer jar brings (the old file is kept as `config.yml.bak-<time>`; raise
+  `config-version` when you add keys) and reads it again on `/mmcp reload`. Read a value where it is used, e.g.
+  `services.config().getInt("limits.max-items", 64, 1, 1000)`: the getters take the default and the allowed range,
+  so a mistyped value never turns a limit off. Don't keep values from `enable()`; `tools()` runs once, so a limit
+  in a schema is only descriptive: check it in the handler.
 - **Untrusted text:** anything a player or plugin wrote (names, chat, signs, lore, command output)
   goes back as `Untrusted.wrap(source, text)`.
 - **Errors:** throw `ToolError` with a stable `ErrorCode` (`ToolError.invalid`,

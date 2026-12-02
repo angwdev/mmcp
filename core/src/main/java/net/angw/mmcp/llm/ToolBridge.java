@@ -1,5 +1,6 @@
 package net.angw.mmcp.llm;
 
+import net.angw.mmcp.core.Tunables;
 import java.util.UUID;
 import net.angw.mmcp.core.Permissions;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
@@ -23,8 +24,6 @@ import net.angw.mmcp.core.ToolRegistry;
  * disabled tools and the audit log apply exactly as for MCP clients.
  */
 final class ToolBridge {
-    static final int MAX_RESULT_CHARS = 8_000;
-
     private static final JsonSchemaValidator VALIDATOR = new DefaultJsonSchemaValidator(Json.MAPPER);
 
     record Result(String json, boolean error) {}
@@ -119,8 +118,9 @@ final class ToolBridge {
             if (out.result().data() != null) m.put("data", out.result().data());
             json = Json.write(m);
         }
-        if (json.length() > MAX_RESULT_CHARS) {
-            json = json.substring(0, MAX_RESULT_CHARS) + "…[truncated " + (json.length() - MAX_RESULT_CHARS) + " chars]";
+        int max = Tunables.get().llmResultChars();
+        if (json.length() > max) {
+            json = json.substring(0, max) + "…[truncated " + (json.length() - max) + " chars]";
         }
         return new Result(json, out.error() != null);
     }

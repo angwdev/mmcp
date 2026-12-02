@@ -1,5 +1,6 @@
 package net.angw.mmcp.llm;
 
+import net.angw.mmcp.core.Tunables;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -11,10 +12,15 @@ import net.angw.mmcp.core.AgentMemory;
 final class SessionSummary {
     private SessionSummary() {}
 
-    static final int MAX_CHARS = 600;
-    static final int MAX_OUTPUT_TOKENS = 400;
-    /** Exchanges sent to the model; a longer conversation keeps its first and last ones. */
-    static final int MAX_TURNS = 60;
+    /** agent.sessions.summary-max-chars. */
+    static int maxChars() {
+        return Tunables.get().summaryChars();
+    }
+
+    /** agent.sessions.summary-max-output-tokens. */
+    static int maxOutputTokens() {
+        return Tunables.get().summaryOutputTokens();
+    }
 
     static final String SYSTEM = """
             You write the memory an in-game helper NPC on a Minecraft server keeps of one finished conversation with a \
@@ -45,11 +51,13 @@ final class SessionSummary {
 
     /** The first and last exchanges of a long conversation, with a null marking the gap. */
     static List<AgentMemory.Turn> trim(List<AgentMemory.Turn> turns) {
-        if (turns.size() <= MAX_TURNS) return turns;
-        int head = MAX_TURNS / 3;
+        // Exchanges sent to the model; a longer conversation keeps its first and last ones.
+        int maxTurns = Tunables.get().summaryTurns();
+        if (turns.size() <= maxTurns) return turns;
+        int head = maxTurns / 3;
         List<AgentMemory.Turn> out = new ArrayList<>(turns.subList(0, head));
         out.add(null);
-        out.addAll(turns.subList(turns.size() - (MAX_TURNS - head), turns.size()));
+        out.addAll(turns.subList(turns.size() - (maxTurns - head), turns.size()));
         return out;
     }
 
@@ -81,7 +89,8 @@ final class SessionSummary {
 
     static String clip(String s) {
         String t = oneLine(s).strip();
-        return t.length() <= MAX_CHARS ? t : t.substring(0, MAX_CHARS - 1) + "…";
+        int max = maxChars();
+        return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 
     private static String oneLine(String s) {

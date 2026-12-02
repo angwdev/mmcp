@@ -19,18 +19,18 @@ import org.bukkit.configuration.file.YamlConfiguration;
  * {@code config-version} records the layout. The old file is backed up before anything is written;
  * a config that is already current is never rewritten.
  */
-final class ConfigUpgrader {
+public final class ConfigUpgrader {
     static final String VERSION_KEY = "config-version";
 
-    record Result(List<String> added, int fromVersion, int toVersion, Path backup) {
-        boolean changed() {
+    public record Result(List<String> added, int fromVersion, int toVersion, Path backup) {
+        public boolean changed() {
             return backup != null;
         }
     }
 
     private ConfigUpgrader() {}
 
-    static Result upgrade(Path file, String bundledYaml, Logger logger) throws IOException, InvalidConfigurationException {
+    public static Result upgrade(Path file, String bundledYaml, Logger logger) throws IOException, InvalidConfigurationException {
         YamlConfiguration defaults = new YamlConfiguration();
         defaults.options().parseComments(true);
         defaults.loadFromString(bundledYaml);

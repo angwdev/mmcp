@@ -1,0 +1,7 @@
+# Settings of the MMCP example addon. Changes apply on /mmcp reload.
+
+# Layout version: raise it when a release adds keys, so MMCP adds them to existing files.
+config-version: 1
+
+# What example_hello says. {player} is the player's name.
+greeting: "Hello, {player}!"

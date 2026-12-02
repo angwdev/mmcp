@@ -1,8 +1,12 @@
 package net.angw.mmcp;
 
+import net.angw.mmcp.core.Tunables;
+import net.angw.mmcp.addon.AddonConfigImpl;
+
 import net.angw.mmcp.knowledge.Knowledge;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -47,12 +51,13 @@ public final class Services {
     /** One Bukkit listener per owner (module id, or "" for core), so a module's handlers can be removed alone. */
     private final Map<String, Listener> listeners = new ConcurrentHashMap<>();
     private final JobManager jobs = new JobManager();
-    private final EventBus events = new EventBus(4096);
+    private final EventBus events = new EventBus(Tunables.get().eventBuffer());
     private final ConfirmTokens confirms = new ConfirmTokens();
     private final Hooks hooks = new Hooks();
     private final PathSandbox sandbox;
     private final ChunkTickets tickets;
     private final List<IntSupplier> tickHolders = new CopyOnWriteArrayList<>();
+    private final Set<AddonConfigImpl> addonConfigs = ConcurrentHashMap.newKeySet();
     private final Knowledge knowledge;
     private final Path serverDir;
 
@@ -249,5 +254,10 @@ public final class Services {
         Listener owner = listeners.remove(moduleId);
         if (owner != null) HandlerList.unregisterAll(owner);
         hooks.removeOwned(moduleId);
+    }
+
+    /** The config files of the enabled addons; {@code /mmcp reload} re-reads them. */
+    public Set<AddonConfigImpl> addonConfigs() {
+        return addonConfigs;
     }
 }

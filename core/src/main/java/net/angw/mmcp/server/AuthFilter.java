@@ -1,5 +1,6 @@
 package net.angw.mmcp.server;
 
+import net.angw.mmcp.core.Tunables;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -106,10 +107,8 @@ public final class AuthFilter implements Filter {
         for (Map.Entry<String, Long> e : sessions.entrySet()) {
             if (oldest == null || e.getValue() < oldest.getValue()) oldest = e;
         }
-        return oldest != null && now - oldest.getValue() > STALE_MS && sessions.remove(oldest.getKey(), oldest.getValue());
+        return oldest != null && now - oldest.getValue() > Tunables.get().staleSessionMs() && sessions.remove(oldest.getKey(), oldest.getValue());
     }
-
-    private static final long STALE_MS = 120_000L;
 
     private void expire(long now) {
         long idle = config.get().idleMinutes() * 60_000L;

@@ -87,12 +87,8 @@ public final class AgentMemory {
                          List<AgentSessions.Summary> summaries) {}
 
     public static final List<String> KINDS = List.of("build", "animal", "place", "player", "item", "other", "activity");
+    /** The default of agent.memory.max-note-chars. */
     public static final int MAX_NOTE_CHARS = 300;
-    static final int MAX_SAID_CHARS = 500;
-    static final int MAX_REPLY_CHARS = 600;
-    static final int MAX_DID_CHARS = 400;
-    /** Candidates read for a place search before sorting by distance. */
-    private static final int NEAR_CANDIDATES = 2000;
     private static final String NOTE_COLUMNS = "n.id, n.at, n.by_player, n.kind, n.text, n.world, n.x, n.y, n.z, n.entity";
 
     private final Path legacyFile;
@@ -186,9 +182,9 @@ public final class AgentMemory {
                 p.setString(2, t.session());
                 p.setLong(3, t.at());
                 p.setString(4, t.via());
-                p.setString(5, cut(t.said(), MAX_SAID_CHARS));
-                p.setString(6, cut(t.reply(), MAX_REPLY_CHARS));
-                p.setString(7, t.did() == null || t.did().isEmpty() ? null : cut(t.did(), MAX_DID_CHARS));
+                p.setString(5, cut(t.said(), Tunables.get().saidChars()));
+                p.setString(6, cut(t.reply(), Tunables.get().replyChars()));
+                p.setString(7, t.did() == null || t.did().isEmpty() ? null : cut(t.did(), Tunables.get().didChars()));
                 p.setString(8, task);
                 p.executeUpdate();
             }
@@ -331,7 +327,7 @@ public final class AgentMemory {
         if (t.isEmpty()) throw ToolError.invalid("text is empty");
         boolean place = world != null && x != null && y != null && z != null;
         String owner = by == null ? "" : by;
-        String body = cut(t, MAX_NOTE_CHARS);
+        String body = cut(t, Tunables.get().noteChars());
         int max = settings.maxNotes();
         long id = tx(c -> {
             long newId = insertNote(c, null, now, owner, k, body, place ? world : null, place ? x : null,
@@ -427,7 +423,7 @@ public final class AgentMemory {
             if (near) addBox(where, params, world, x, y, z, radius);
             if (!where.isEmpty()) sql.append(" WHERE ").append(String.join(" AND ", where));
             sql.append(" ORDER BY ").append(words.isEmpty() ? "" : db.dialect().noteMatchRank() + ", ").append("n.at DESC, n.id DESC");
-            List<Note> found = notes(c, sql.toString(), params, near ? NEAR_CANDIDATES : limit);
+            List<Note> found = notes(c, sql.toString(), params, near ? Tunables.get().nearCandidates() : limit);
             if (near) {
                 found = new ArrayList<>(found.stream().filter(n -> distance(n, world, x, y, z) <= radius).toList());
                 found.sort(Comparator.comparingDouble((Note n) -> distance(n, world, x, y, z))
@@ -493,7 +489,7 @@ public final class AgentMemory {
                 List<Object> params = new ArrayList<>();
                 addBox(where, params, p.world(), p.x(), p.y(), p.z(), radius);
                 for (Note n : notes(c, "SELECT " + NOTE_COLUMNS + " FROM notes n WHERE " + where.getFirst()
-                        + " ORDER BY n.at DESC, n.id DESC", params, NEAR_CANDIDATES)) {
+                        + " ORDER BY n.at DESC, n.id DESC", params, Tunables.get().nearCandidates())) {
                     if (distance(n, p.world(), p.x(), p.y(), p.z()) <= radius) near.add(n);
                 }
             }
@@ -667,7 +663,7 @@ public final class AgentMemory {
                         }
                     }
                     insertNote(c, id, num(m.get("at"), 0L), str(m.get("by"), ""), KINDS.contains(kind) ? kind : "other",
-                            cut(str(m.get("text"), ""), MAX_NOTE_CHARS), place ? world : null, place ? x : null,
+                            cut(str(m.get("text"), ""), Tunables.get().noteChars()), place ? world : null, place ? x : null,
                             place ? y : null, place ? z : null, str(m.get("entity"), null));
                     counts[0]++;
                 }
@@ -709,8 +705,8 @@ public final class AgentMemory {
                             p.setString(2, session);
                             p.setLong(3, t.at());
                             p.setString(4, t.via());
-                            p.setString(5, cut(t.said(), MAX_SAID_CHARS));
-                            p.setString(6, cut(t.reply(), MAX_REPLY_CHARS));
+                            p.setString(5, cut(t.said(), Tunables.get().saidChars()));
+                            p.setString(6, cut(t.reply(), Tunables.get().replyChars()));
                             p.setString(7, t.did());
                             p.addBatch();
                         }

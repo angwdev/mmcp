@@ -454,7 +454,7 @@ public final class LlmAgent {
             rec.put("model", model);
             try {
                 Backend.Completion done = b.complete(model, SessionSummary.SYSTEM, SessionSummary.prompt(name, turns),
-                        SessionSummary.MAX_OUTPUT_TOKENS);
+                        SessionSummary.maxOutputTokens());
                 rec.put("input_tokens", done.inputTokens());
                 rec.put("output_tokens", done.outputTokens());
                 if (!done.text().isBlank()) {

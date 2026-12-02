@@ -57,7 +57,10 @@ public final class ExampleAddon implements Addon {
                     Map<String, Object> out = services.sync(() -> {
                         Player p = services.onlinePlayer(name);
                         Map<String, Object> m = new LinkedHashMap<>();
-                        m.put("greeting", "Hello, " + p.getName() + "!");
+                        // Settings come from plugins/<plugin>/config.yml (bundled: src/main/resources/config.yml),
+                        // read where they are used so /mmcp reload applies.
+                        String greeting = services.config().getString("greeting", "Hello, {player}!");
+                        m.put("greeting", greeting.replace("{player}", p.getName()));
                         m.put("display_name", Untrusted.wrap("player_display_name", PlainTextComponentSerializer.plainText().serialize(p.displayName())));
                         m.put("world", p.getWorld().getName());
                         m.put("x", p.getLocation().getBlockX());

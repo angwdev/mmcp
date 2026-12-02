@@ -1,5 +1,6 @@
 package net.angw.mmcp.agent;
 
+import net.angw.mmcp.core.Tunables;
 import java.util.Map;
 import java.util.UUID;
 import net.angw.mmcp.MmcpConfig;
@@ -20,10 +21,6 @@ import org.bukkit.event.player.PlayerTeleportEvent;
  * Main thread.
  */
 final class Follow {
-    /** Checks without movement, while behind, before the body counts as stuck (4 s). */
-    private static final int STALL_CHECKS = 8;
-    /** A teleport lands at least this far from the target, not on top of it. */
-    private static final double KEEP_AWAY = 1.5;
 
     private final AgentModule m;
     private final Services s;
@@ -59,7 +56,7 @@ final class Follow {
                 && b.followLastPos.getWorld() == here.getWorld() && b.followLastPos.distanceSquared(here) < 0.25;
         b.followStalled = stuck ? b.followStalled + 1 : 0;
         b.followLastPos = here;
-        if (mv.teleport() && (d > mv.followTeleportDistance() || b.followStalled >= STALL_CHECKS)
+        if (mv.teleport() && (d > mv.followTeleportDistance() || b.followStalled >= Tunables.get().motion().followStallChecks())
                 && catchUp(b, e, t, mv)) {
             return;
         }
@@ -118,7 +115,7 @@ final class Follow {
     /** Teleports the body next to its target. False when there is no safe place for it there. */
     private boolean catchUp(Body b, LivingEntity e, Entity t, MmcpConfig.Movement mv) {
         boolean hover = Locomotion.flies(b.form) || (mv.flight() && e instanceof Player && Locomotion.airborne(t));
-        Location spot = Locomotion.safeSpot(t.getLocation(), hover, Locomotion.swims(b.form), KEEP_AWAY);
+        Location spot = Locomotion.safeSpot(t.getLocation(), hover, Locomotion.swims(b.form), Tunables.get().motion().followKeepAway());
         if (spot == null || !m.insideGeofence(spot)) return false;
         b.npc.getNavigator().cancelNavigation();
         Locomotion.setFlight(b, hover);

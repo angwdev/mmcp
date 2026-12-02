@@ -1,5 +1,6 @@
 package net.angw.mmcp;
 
+import net.angw.mmcp.core.Tunables;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.tree.LiteralCommandNode;
@@ -37,8 +38,6 @@ import org.bukkit.entity.Player;
  * Lines typed in the agent chat channel arrive through {@link #submit} and are handled the same way.
  */
 final class AgentCommand {
-    private static final long COOLDOWN_MS = 3_000;
-    private static final int MAX_ORDER_CHARS = 500;
 
     private final MmcpPlugin plugin;
     private final Map<UUID, Long> lastOrder = new ConcurrentHashMap<>();
@@ -119,13 +118,14 @@ final class AgentCommand {
             err(sender, "Only players can give the agent tasks.");
             return 0;
         }
-        if (text.length() > MAX_ORDER_CHARS) {
-            err(sender, "That task is too long (max " + MAX_ORDER_CHARS + " characters).");
+        int maxChars = Tunables.get().orderMaxChars();
+        if (text.length() > maxChars) {
+            err(sender, "That task is too long (max " + maxChars + " characters).");
             return 0;
         }
         long now = System.currentTimeMillis();
         Long last = lastOrder.get(player.getUniqueId());
-        if (last != null && now - last < COOLDOWN_MS) {
+        if (last != null && now - last < Tunables.get().orderCooldownMs()) {
             err(sender, "Slow down a little before the next task.");
             return 0;
         }

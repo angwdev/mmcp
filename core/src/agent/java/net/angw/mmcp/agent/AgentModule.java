@@ -1,5 +1,6 @@
 package net.angw.mmcp.agent;
 
+import net.angw.mmcp.core.Tunables;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -76,7 +77,6 @@ import org.bukkit.scheduler.BukkitTask;
  */
 public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders {
     static final String REGISTRY = "mmcp-agents";
-    private static final int BODY_TICK = 2;
 
     record ChunkKey(String world, int x, int z) {}
 
@@ -129,7 +129,7 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
         registry = CitizensAPI.createInMemoryNPCRegistry(REGISTRY);
         geofence = parseGeofence(s.config().geofence());
         s.keepTicking(tickHolder);
-        task = Bukkit.getScheduler().runTaskTimer(s.plugin(), this::tick, BODY_TICK, BODY_TICK);
+        task = Bukkit.getScheduler().runTaskTimer(s.plugin(), this::tick, Tunables.get().bodyTick(), Tunables.get().bodyTick());
         s.control().onPause(() -> Bukkit.getScheduler().runTask(s.plugin(), this::haltAll));
         s.on(id(), NPCDespawnEvent.class, ev -> {
             Body b = bodyOf(ev.getNPC());

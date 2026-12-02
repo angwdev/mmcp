@@ -1,5 +1,6 @@
 package net.angw.mmcp.tools;
 
+import net.angw.mmcp.core.Tunables;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,8 +21,6 @@ import net.angw.mmcp.knowledge.Skill;
  */
 public final class KnowledgeTools {
     private KnowledgeTools() {}
-
-    static final int MAX_DOC_CHARS = 24_000;
 
     public static List<ToolDef> create(Services s) {
         Knowledge k = s.knowledge();
@@ -125,8 +124,9 @@ public final class KnowledgeTools {
                     }
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("uri", uri);
-                    boolean cut = text.length() > MAX_DOC_CHARS;
-                    m.put("text", cut ? text.substring(0, MAX_DOC_CHARS) : text);
+                    int max = Tunables.get().docChars();
+                    boolean cut = text.length() > max;
+                    m.put("text", cut ? text.substring(0, max) : text);
                     if (cut) m.put("truncated", "The page is longer; ask for a section (anchors are its headings in lower case with '-').");
                     return ToolResult.of(m);
                 }));

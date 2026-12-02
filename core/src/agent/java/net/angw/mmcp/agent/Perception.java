@@ -1,5 +1,6 @@
 package net.angw.mmcp.agent;
 
+import net.angw.mmcp.core.Tunables;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -28,7 +29,6 @@ import org.bukkit.util.RayTraceResult;
 final class Perception {
     private Perception() {}
 
-    private static final int MAX_NOTABLE = 25;
     private static final Set<String> GROUPED_KINDS = Set.of("ore", "log", "door", "redstone");
 
     static Map<String, Object> extra(LivingEntity e, int radius) {
@@ -97,7 +97,7 @@ final class Perception {
                 grouped.get(type).merge("count", 1, (x, y) -> (Integer) x + (Integer) y);
                 continue;
             }
-            if (notable.size() >= MAX_NOTABLE) continue;
+            if (notable.size() >= Tunables.get().observeMaxNotable()) continue;
             Map<String, Object> n = new LinkedHashMap<>();
             n.put("type", type);
             n.put("kind", kind);

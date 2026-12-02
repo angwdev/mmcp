@@ -1,7 +1,9 @@
 package net.angw.mmcp;
 
+import net.angw.mmcp.core.Tunables;
 import org.bukkit.plugin.ServicePriority;
 import net.angw.mmcp.api.MmcpApi;
+import net.angw.mmcp.addon.AddonConfigImpl;
 import net.angw.mmcp.addon.AddonHost;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import java.io.IOException;
@@ -81,6 +83,7 @@ public final class MmcpPlugin extends JavaPlugin {
             getLogger().severe("config.yml is not valid YAML (" + broken + "). MMCP starts limited to READ tools; fix the file and run /mmcp reload.");
             getConfig().set("security.max-effect", "READ");
         }
+        Tunables.set(Tunables.from(getConfig()));
         config = MmcpConfig.from(getConfig(), getLogger());
 
         tokens = new TokenStore(getDataPath());
@@ -101,7 +104,7 @@ public final class MmcpPlugin extends JavaPlugin {
         Control control = new Control(getDataPath(), getLogger());
         AuditLog audit = new AuditLog(getDataPath().resolve("audit"), getLogger());
         MainThread mainThread = new MainThread(this, () -> config.mainThreadTimeoutMs());
-        Workers workers = new Workers(getClass().getClassLoader(), 4);
+        Workers workers = new Workers(getClass().getClassLoader(), Tunables.get().workerThreads());
         ToolRegistry registry = new ToolRegistry(() -> config, control, mainThread, audit, getLogger());
         services = new Services(this, () -> config, mainThread, workers, audit, control, registry);
         modules = new ModuleManager(services, ModuleCatalog.descriptors());
@@ -124,12 +127,14 @@ public final class MmcpPlugin extends JavaPlugin {
         services.sessions().onClosed(llm::summarizeLater);
         pendingSummaries.forEach(llm::summarizeLater);
         if (db != null) {
-            // Quiet sessions close within a minute of the idle gap; the audit index follows the log every 10 s;
-            // rows past their retention go every 6 h.
+            // Quiet sessions close soon after the idle gap; the audit index follows the log; rows past their
+            // retention are pruned (agent.sessions.check-every-seconds, audit.index-every-seconds, audit.prune-every-hours).
+            long sweep = Tunables.get().sessionSweepSeconds() * 20L;
+            long catchUp = Tunables.get().auditIndexEverySeconds() * 20L;
             Bukkit.getScheduler().runTaskTimerAsynchronously(this,
-                    () -> services.sessions().sweep(System.currentTimeMillis()), 1200L, 1200L);
-            Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> services.auditIndex().catchUp(), 200L, 200L);
-            Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pruneStorage, 600L, 6 * 72_000L);
+                    () -> services.sessions().sweep(System.currentTimeMillis()), sweep, sweep);
+            Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> services.auditIndex().catchUp(), catchUp, catchUp);
+            Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pruneStorage, 600L, Tunables.get().auditPruneEveryHours() * 72_000L);
         }
         llm.setKnowledge(services.knowledge());
 
@@ -324,6 +329,18 @@ public final class MmcpPlugin extends JavaPlugin {
         }
     }
 
+    /** Re-reads tokens.yml (a token added or removed by hand applies at /mmcp reload). A broken file keeps the tokens in memory. */
+    private void reloadTokens() {
+        try {
+            tokens.load();
+            if (tokens.skippedOnLoad() > 0) {
+                getLogger().warning("tokens.yml: " + tokens.skippedOnLoad() + " entry(ies) have no usable sha256 and were skipped.");
+            }
+        } catch (IOException e) {
+            getLogger().warning("tokens.yml was not reloaded (the tokens in memory stay): " + e.getMessage());
+        }
+    }
+
     /** Adds settings from the bundled config.yml that the server's copy lacks. Returns what was added. */
     List<String> upgradeConfig() {
         try (InputStream in = getResource("config.yml")) {
@@ -367,7 +384,10 @@ public final class MmcpPlugin extends JavaPlugin {
         if (broken != null) throw new IllegalStateException(broken);
         List<String> added = upgradeConfig();
         reloadConfig();
+        services.addonConfigs().forEach(AddonConfigImpl::load);
+        reloadTokens();
         MmcpConfig previous = config;
+        Tunables.set(Tunables.from(getConfig()));
         config = MmcpConfig.from(getConfig(), getLogger());
         // One tool-list notice for the reload: clients fetch the list again on every one.
         services.registry().batch(() -> {

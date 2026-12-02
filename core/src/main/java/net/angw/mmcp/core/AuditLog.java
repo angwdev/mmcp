@@ -26,7 +26,6 @@ import java.util.logging.Logger;
  * (content) are recorded as a hash and a size, never verbatim.
  */
 public final class AuditLog {
-    private static final int MAX_INLINE = 200;
 
     private final Path dir;
     private final Logger logger;
@@ -72,7 +71,7 @@ public final class AuditLog {
     /** Redacts content-like arguments to {sha256, chars}. */
     public static Object summarize(Object v) {
         if (v instanceof String s) {
-            if (s.length() <= MAX_INLINE && s.indexOf('\n') < 0) return s;
+            if (s.length() <= Tunables.get().auditMaxInlineChars() && s.indexOf('\n') < 0) return s;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("sha256", sha256(s));
             m.put("chars", s.length());

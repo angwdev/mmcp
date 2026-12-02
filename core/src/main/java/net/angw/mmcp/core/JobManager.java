@@ -28,9 +28,6 @@ public final class JobManager {
         }
     }
 
-    public static final int DEFAULT_WAIT = 20;
-    public static final int MAX_WAIT = 60;
-    private static final long RETAIN_MS = 10 * 60_000L;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     public final class Job {
@@ -194,7 +191,7 @@ public final class JobManager {
 
     /** Blocks the calling (handler) thread up to waitSeconds; returns the job description. */
     public Map<String, Object> await(Job j, int waitSeconds) throws InterruptedException {
-        long until = clock.getAsLong() + TimeUnit.SECONDS.toMillis(Math.max(0, Math.min(MAX_WAIT, waitSeconds)));
+        long until = clock.getAsLong() + TimeUnit.SECONDS.toMillis(Math.max(0, Math.min(Tunables.get().jobMaxWaitSeconds(), waitSeconds)));
         synchronized (j) {
             while (!j.state.terminal()) {
                 long left = until - clock.getAsLong();
@@ -235,7 +232,7 @@ public final class JobManager {
                             "The job made no progress for " + j.stallMs / 1000 + " s and was stopped."));
                     if (ended) j.fireStop(State.FAILED);
                 }
-            } else if (now - j.finished > RETAIN_MS) {
+            } else if (now - j.finished > Tunables.get().jobRetainMs()) {
                 drop.add(j.id);
             }
         }

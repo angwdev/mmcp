@@ -14,11 +14,12 @@ import org.bukkit.plugin.RegisteredServiceProvider;
  * <p>Versioning: {@link #VERSION} is {@code MAJOR.MINOR}. An addon is accepted when its major equals MMCP's and its
  * minor is not newer. Minor versions only add: 1.1 added roles ({@code Commands.check(CallContext, …)}), 1.2
  * {@link AddonServices#entityHook}, 1.3 what MMCP's own modules need (threads, protection and block-logging providers,
- * offline players, {@link Values}, {@link CallContext#requireOwner}, the agent's chat channel, {@link Addon#readyEvent}).
+ * offline players, {@link Values}, {@link CallContext#requireOwner}, the agent's chat channel, {@link Addon#readyEvent}), 1.4
+ * {@link AddonServices#config()}.
  */
 public interface MmcpApi {
     int MAJOR = 1;
-    int MINOR = 3;
+    int MINOR = 4;
     /** Compile-time constant: an addon returning it from {@link Addon#apiVersion()} records the API it was built with. */
     String VERSION = MAJOR + "." + MINOR;
 

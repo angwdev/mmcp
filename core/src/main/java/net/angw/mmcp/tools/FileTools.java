@@ -1,5 +1,6 @@
 package net.angw.mmcp.tools;
 
+import net.angw.mmcp.core.Tunables;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -33,8 +34,6 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 /** file_list / file_read / file_write — all ADMIN. Policy lives in {@link PathSandbox}. */
 public final class FileTools {
-    private static final int MAX_READ_BYTES = 512 * 1024;
-    private static final int MAX_WRITE_BYTES = 256 * 1024;
 
     private FileTools() {}
 
@@ -103,7 +102,7 @@ public final class FileTools {
                     int last = from; // lines actually returned end here; the size cap may stop before 'to'
                     boolean lineCut = false;
                     for (int i = from; i < to; i++) {
-                        int room = MAX_READ_BYTES - sbuf.length();
+                        int room = Tunables.get().fileReadBytes() - sbuf.length();
                         if (room <= 0) break;
                         last = i + 1;
                         if (all[i].length() > room) {
@@ -147,7 +146,8 @@ public final class FileTools {
                     String content = a.string("content");
                     String mode = a.optString("mode", "overwrite");
                     byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
-                    if (bytes.length > MAX_WRITE_BYTES) throw new ToolError(ErrorCode.LIMIT_EXCEEDED, "Content exceeds " + MAX_WRITE_BYTES + " bytes");
+                    int maxWrite = Tunables.get().fileWriteBytes();
+                    if (bytes.length > maxWrite) throw new ToolError(ErrorCode.LIMIT_EXCEEDED, "Content exceeds " + maxWrite + " bytes (limits.file-write-bytes)");
                     if (content.indexOf('\0') >= 0) throw ToolError.invalid("Binary content is not allowed");
                     Path f = sb.resolveWrite(rel);
                     boolean exists = Files.exists(f);

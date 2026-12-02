@@ -115,4 +115,12 @@ public interface AddonServices {
 
     /** The in-game agent's chat channel (see {@link AgentChannel}). Since API 1.3. */
     AgentChannel agentChannel();
+
+    /**
+     * The addon's settings ({@code config.yml} in {@link #plugin()}'s data folder, created from the jar's bundled
+     * {@code config.yml}). Reloaded with {@code /mmcp reload}. See {@link AddonConfig}.
+     *
+     * @since API 1.4
+     */
+    AddonConfig config();
 }

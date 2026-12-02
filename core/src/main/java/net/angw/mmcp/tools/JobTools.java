@@ -1,5 +1,6 @@
 package net.angw.mmcp.tools;
 
+import net.angw.mmcp.core.Tunables;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,12 +21,13 @@ public final class JobTools {
     private JobTools() {}
 
     public static Schema waitSchema() {
+        Tunables t = Tunables.get();
         return Schema.integer("Seconds to wait for completion before returning {job_id, state} (default "
-                + JobManager.DEFAULT_WAIT + ", max " + JobManager.MAX_WAIT + ")").range(0, JobManager.MAX_WAIT);
+                + t.jobDefaultWaitSeconds() + ", max " + t.jobMaxWaitSeconds() + ")").range(0, t.jobMaxWaitSeconds());
     }
 
     public static int waitSeconds(Args a) {
-        return a.intIn("wait_seconds", JobManager.DEFAULT_WAIT, 0, JobManager.MAX_WAIT);
+        return a.intIn("wait_seconds", Tunables.get().jobDefaultWaitSeconds(), 0, Tunables.get().jobMaxWaitSeconds());
     }
 
     /** Waits for the job up to wait_seconds and renders it. */

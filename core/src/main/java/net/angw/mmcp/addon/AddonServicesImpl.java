@@ -14,6 +14,7 @@ import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 import net.angw.mmcp.Services;
+import net.angw.mmcp.api.AddonConfig;
 import net.angw.mmcp.api.AddonServices;
 import net.angw.mmcp.api.Backups;
 import net.angw.mmcp.api.CallContext;
@@ -47,13 +48,15 @@ final class AddonServicesImpl implements AddonServices {
     private final Commands commands;
     private final Plugin plugin;
     private final Path dataDir;
+    private final AddonConfig config;
 
-    AddonServicesImpl(Services s, String addonId, String ownerKey, Logger logger, Plugin plugin, Path dataDir) {
+    AddonServicesImpl(Services s, String addonId, String ownerKey, Logger logger, Plugin plugin, Path dataDir, AddonConfig config) {
         this.s = s;
         this.ownerKey = ownerKey;
         this.logger = logger;
         this.plugin = plugin;
         this.dataDir = dataDir;
+        this.config = config;
         this.backups = new BackupStore(s.serverDir(), s.plugin().getDataPath().resolve("backups"), addonId,
                 () -> s.config().backupsKeep());
         this.commands = new CommandsImpl(s);
@@ -231,5 +234,10 @@ final class AddonServicesImpl implements AddonServices {
             }
             return CommandTools.runOne(s, ctx, line);
         }
+    }
+
+    @Override
+    public AddonConfig config() {
+        return config;
     }
 }

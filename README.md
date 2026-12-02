@@ -105,14 +105,15 @@ don't see the command.
   - `tool-mode: local` sends only the tools in `llm.tools` (default: the body's `agent_*` tools plus a
     few reads), capped at `llm.max-effect`. `tool-mode: remote` sends no tools: for an endpoint that is
     itself an agent with MMCP added as an MCP server (e.g. Hermes' API server).
-  - Limits: `max-turns`, `task-timeout-seconds`, `max-tasks-per-hour`, one task per body, 3 s per-player
-    cooldown. Each task's tool calls are audited under token `llm:<player>`; each task gets an
+  - Limits: `max-turns`, `task-timeout-seconds`, `max-tasks-per-hour`, one task per body, a per-player
+    cooldown (`agent.orders.cooldown-ms`, 3 s). Each task's tool calls are audited under token `llm:<player>`; each task gets an
     `llm_task` audit record with token usage.
   - Put the key in the server's environment (`ANTHROPIC_API_KEY` / `OPENAI_API_KEY`) rather than in
     `config.yml`. Never paste it into chat.
 
-Existing installs don't get the new `llm:` section automatically: copy it from the bundled
-`config.yml`, then `/mmcp reload`.
+Every limit, timeout and size MMCP uses is a setting in `config.yml` (each with its default and range in a comment;
+the movement fine-tuning is under `agent.movement.tuning`). A newer MMCP adds its new settings to an existing
+`config.yml` by itself, keeping your values and a backup of the old file.
 
 ## Tools
 
@@ -161,6 +162,8 @@ written exactly like anyone else's: nothing in this repository knows them. `exam
 template, built with the `net.angw.mmcp.addon` Gradle plugin; `docs/ADDONS.md` explains it.
 
 Turn one off with `disabled-addons: [<id>]` (or `disabled-modules`) in `config.yml`, then `/mmcp reload`.
+Each module plugin has its own settings in `plugins/MMCP-<Name>/config.yml` (its limits and lists), written on its
+first start and read again on `/mmcp reload`.
 Module and addon tools beyond the defaults are not in the in-game LLM's `llm.tools`; docs/ADDONS.md says how
 to add them.
 

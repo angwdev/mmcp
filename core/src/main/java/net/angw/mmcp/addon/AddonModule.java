@@ -17,6 +17,7 @@ public final class AddonModule implements Module {
     private final String key;
     private final Plugin owner;
     private final Path dataDir;
+    private AddonConfigImpl config;
 
     /**
      * @param owner   the plugin the addon runs under (MMCP itself for a bundled module)
@@ -43,7 +44,10 @@ public final class AddonModule implements Module {
     @Override
     public void enable() throws Exception {
         Logger log = owner == services.plugin() ? new ModuleLogger(owner.getLogger(), addon.id()) : owner.getLogger();
-        addon.enable(new AddonServicesImpl(services, addon.id(), key, log, owner, dataDir));
+        config = new AddonConfigImpl(owner, dataDir, log, owner != services.plugin());
+        config.load();
+        services.addonConfigs().add(config);
+        addon.enable(new AddonServicesImpl(services, addon.id(), key, log, owner, dataDir, config));
     }
 
     @Override
@@ -53,6 +57,7 @@ public final class AddonModule implements Module {
 
     @Override
     public void disable() {
+        if (config != null) services.addonConfigs().remove(config);
         addon.disable();
     }
 

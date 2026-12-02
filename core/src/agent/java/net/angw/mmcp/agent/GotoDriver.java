@@ -1,5 +1,6 @@
 package net.angw.mmcp.agent;
 
+import net.angw.mmcp.core.Tunables;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,7 +24,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerTeleportEvent;
 
 /**
- * agent_goto state machine. The body travels in waypoints of at most {@link #LEG} blocks, each
+ * agent_goto state machine. The body travels in waypoints of at most agent.movement.tuning.leg-length blocks, each
  * pre-loaded (existing chunks only) before it moves; after every navigator callback the distance
  * decides: ARRIVED, next leg, retry with a shorter leg, or give up. A null callback reason is not
  * proof of arrival.
@@ -35,16 +36,10 @@ import org.bukkit.event.player.PlayerTeleportEvent;
  * Citizens' own swims). A teleport is used at most once per trip.
  */
 final class GotoDriver implements Body.Driver {
-    static final double LEG = 32;
-    /** Legs longer than this are sprinted. */
-    private static final double SPRINT_FROM = 10;
-    private static final float SPRINT = 1.3f;
-    /** How long a teleported body may take to show up at its landing spot, in body ticks. */
-    private static final int LANDING_TICKS = 40;
-    /** A flier carries momentum past its target; this much overshoot still counts as there. */
-    private static final double FLIGHT_SLACK = 1.0;
-    /** A swimmer that gets no closer for this many body ticks (6 s) has no way through the water. */
-    private static final int SWIM_STALL_TICKS = 60;
+    /** agent.movement.tuning: leg length, sprinting, landing ticks, flight slack, swim stall (see {@link Tunables.Motion}). */
+    private static Tunables.Motion mo() {
+        return Tunables.get().motion();
+    }
 
     /** What the caller asked for: let the body choose, or force one way of travelling. */
     enum Mode {
@@ -76,7 +71,7 @@ final class GotoDriver implements Body.Driver {
     private Location waypoint;
     private boolean finalLeg;
     private double legStartDistance;
-    private double legLength = LEG;
+    private double legLength = mo().legLength();
     private int shortRetries;
     private int legs;
     /** Identifies the current leg, so a navigator callback from a leg that was taken over is ignored. */
@@ -242,7 +237,7 @@ final class GotoDriver implements Body.Driver {
             }
             case LANDING -> {
                 boolean there = pos.getWorld() == landing.getWorld() && pos.distanceSquared(landing) < 9;
-                if (!there && ++landingTicks < LANDING_TICKS) return;
+                if (!there && ++landingTicks < mo().landingTicks()) return;
                 if (!there) {
                     finish(outcomeShort(pos), "the teleport did not take effect");
                     return;
@@ -275,7 +270,7 @@ final class GotoDriver implements Body.Driver {
         int leg = ++legId;
         legDone = false;
         reason = null;
-        boolean sprint = pos.distance(waypoint) > SPRINT_FROM;
+        boolean sprint = pos.distance(waypoint) > mo().sprintFrom();
         if (body.entity() instanceof Player p) p.setSprinting(sprint);
         // The pathfinders stop a step short of some targets; the last few blocks can be walked in a straight line.
         if (straight) nav.setStraightLineTarget(waypoint);
@@ -288,7 +283,7 @@ final class GotoDriver implements Body.Driver {
                 .destinationTeleportMargin(-1)
                 .distanceMargin(finalLeg ? Math.max(0.5, margin - 0.5) : 1.5)
                 .range((float) (legLength + 16))
-                .speedModifier(body.npc.isFlyable() ? Locomotion.flightModifier(params, speed) : sprint ? speed * SPRINT : speed)
+                .speedModifier(body.npc.isFlyable() ? Locomotion.flightModifier(params, speed) : sprint ? speed * mo().sprintSpeed() : speed)
                 .addSingleUseCallback((CancelReason cr) -> {
                     if (leg != legId) return;
                     reason = cr == null ? null : cr.name();
@@ -326,7 +321,7 @@ final class GotoDriver implements Body.Driver {
         if (dist < swimBest - 0.5) {
             swimBest = dist;
             swimStalled = 0;
-        } else if (++swimStalled > SWIM_STALL_TICKS) {
+        } else if (++swimStalled > mo().swimStallTicks()) {
             giveUp(pos, "could not swim any closer");
             return;
         }
@@ -338,7 +333,7 @@ final class GotoDriver implements Body.Driver {
     private void evaluate(Location pos) {
         double dist = pos.distance(target);
         reportProgress(pos);
-        if (dist <= margin + (body.npc.isFlyable() ? FLIGHT_SLACK : 0)) {
+        if (dist <= margin + (body.npc.isFlyable() ? mo().flightSlack() : 0)) {
             finish("ARRIVED", null);
             return;
         }
@@ -353,7 +348,7 @@ final class GotoDriver implements Body.Driver {
         }
         boolean progressed = legStartDistance - dist >= 1.0;
         if (r == null && progressed) {
-            legLength = LEG;
+            legLength = mo().legLength();
             shortRetries = 0;
             planLeg();
             return;
@@ -370,7 +365,7 @@ final class GotoDriver implements Body.Driver {
         if (!otherPathfinderTried && !body.npc.isFlyable()) {
             otherPathfinderTried = true;
             Locomotion.usePathfinder(body, Locomotion.otherPathfinder(body));
-            legLength = LEG;
+            legLength = mo().legLength();
             shortRetries = 0;
             planLeg();
             return;
@@ -424,7 +419,7 @@ final class GotoDriver implements Body.Driver {
         }
         Location spot = Locomotion.safeSpot(target, body.npc.isFlyable(), Locomotion.swims(body.form), 0);
         if (spot == null) {
-            teleportFailed(e.getLocation(), "there is no safe place to stand within " + Locomotion.SPOT_RADIUS
+            teleportFailed(e.getLocation(), "there is no safe place to stand within " + mo().landingRadius()
                     + " blocks of the target");
             return;
         }
