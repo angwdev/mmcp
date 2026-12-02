@@ -21,7 +21,7 @@ modules=()
 STAGE="/tmp/mmcp-live.$$"
 ssh "$DEV_HOST" "mkdir -p '$STAGE'"
 rsync -q "$JAR" "${modules[@]}" "$DEV_HOST:$STAGE/"
-(cd "$(dirname "$JAR")" && sha256sum MMCP.jar; for m in "${modules[@]}"; do (cd "$(dirname "$m")" && sha256sum "$(basename "$m")"); done) > /tmp/mmcp-live-sums.$$
+for f in "$JAR" "${modules[@]}"; do echo "$(sha256sum < "$f" | cut -d' ' -f1)  $(basename "$f")"; done > /tmp/mmcp-live-sums.$$
 rsync -q /tmp/mmcp-live-sums.$$ "$DEV_HOST:$STAGE/SHA256SUMS"; rm -f /tmp/mmcp-live-sums.$$
 ssh "$DEV_HOST" bash -s -- "$STAGE" "$LIVE_VOLUME/plugins" <<'REMOTE'
 set -euo pipefail
