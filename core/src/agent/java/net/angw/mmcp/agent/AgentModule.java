@@ -169,7 +169,10 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
         // NPC back, so a player-form body would stay visible but never move again.
         s.on(id(), CitizensReloadEvent.class, ev -> Bukkit.getScheduler().runTask(s.plugin(), this::respawnAfterCitizensReload));
         s.setAgentOrders(this);
-        if (s.config().persistBodies()) Bukkit.getScheduler().runTask(s.plugin(), () -> restoreBodies(0));
+        // A few ticks later, not the next one: after /mmcp reload, Citizens drops the old bodies from its player tick
+        // only when that task next runs, and a body spawned with the same UUID before then cancels the drop
+        // ("Player registered twice with different NPC instances").
+        if (s.config().persistBodies()) Bukkit.getScheduler().runTaskLater(s.plugin(), () -> restoreBodies(0), 5);
     }
 
     @Override
@@ -548,9 +551,8 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
     }
 
     /**
-     * Main thread, after enable: spawns the bodies saved in bodies.yml again. After /mmcp reload the old player
-     * entities of the bodies can still be in the world for a few ticks after their registry went; a body created with
-     * the same UUID then makes Citizens report "Player registered twice", so the restore waits (up to 2 s) for them.
+     * Main thread, after enable: spawns the bodies saved in bodies.yml again. After /mmcp reload, an old body entity
+     * still in the world is waited for (up to 2 s) so the new one never shares its UUID with a live entity.
      */
     private void restoreBodies(int attempt) {
         if (registry == null || !Files.exists(bodiesFile)) return;
