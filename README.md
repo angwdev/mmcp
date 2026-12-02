@@ -117,7 +117,7 @@ the movement fine-tuning is under `agent.movement.tuning`). A newer MMCP adds it
 
 ## Tools
 
-38 core tools and 17 agent-body tools; MMCP's module plugins add 69 more (below), and other addons
+38 core tools and 22 agent-body tools; MMCP's module plugins add 69 more (below), and other addons
 their own. `mmcp_catalog` lists what is active and why anything is not.
 
 | Area | Tools |
@@ -133,7 +133,7 @@ their own. `mmcp_catalog` lists what is active and why anything is not.
 | Chat & events | `chat_send`, `events_poll`, `events_wait` |
 | Scoreboard | `scoreboard_get`, `scoreboard_edit` |
 | Skills & docs | `skill_get`, `docs_search`, `docs_get` (what modules and addons ship) |
-| Agent body | `agent_spawn`, `agent_despawn`, `agent_shape`, `agent_observe`, `agent_goto` (walks, swims, flies, teleports when too far), `agent_follow`, `agent_stop`, `agent_look`, `agent_chat`, `agent_attack`, `agent_break`, `agent_place`, `agent_use` (blocks and entities), `agent_inventory`, `agent_pose`, `agent_remember`, `agent_recall` |
+| Agent body | `agent_spawn`, `agent_despawn`, `agent_shape`, `agent_observe`, `agent_goto` (walks, swims, flies, teleports when too far), `agent_follow`, `agent_stop`, `agent_look`, `agent_chat`, `agent_attack`, `agent_break`, `agent_place`, `agent_use` (blocks, entities, dropped items), `agent_inventory` (picks up what it walks over), `agent_pose`, `agent_ride` (horses, camels, pigs, striders, boats, minecarts), `agent_craft`, `agent_sign`, `agent_trade` (villagers), `agent_behavior` (standing orders without the model: guard, greet, wander, patrol), `agent_remember`, `agent_recall` |
 | *Module plugins (mmcp-modules):* | |
 | LuckPerms | `luckperms_query`, `luckperms_edit`, `luckperms_delete`ᴰ |
 | WorldGuard | `worldguard_query`, `worldguard_edit`, `worldguard_remove`ᴰ |

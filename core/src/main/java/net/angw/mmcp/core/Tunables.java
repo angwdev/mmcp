@@ -33,6 +33,8 @@ public record Tunables(
         int orderMaxChars,
         // agent body
         int bodyTick,
+        boolean autoPickup,
+        double ridingSpeed,
         int observeMaxNotable,
         double pearlRange,
         Motion motion,
@@ -125,6 +127,8 @@ public record Tunables(
                 i(c, "agent.orders.cooldown-ms", 3000, 0, 600_000),
                 i(c, "agent.orders.max-chars", 500, 20, 8000),
                 i(c, "agent.body-tick", 2, 1, 20),
+                !c.isBoolean("agent.auto-pickup") || c.getBoolean("agent.auto-pickup"),
+                d(c, "agent.riding-speed", 1.0, 0.2, 3),
                 i(c, "agent.observe-max-notable", 25, 1, 500),
                 d(c, "agent.pearl-range", 64, 8, 256),
                 Motion.from(c.getConfigurationSection("agent.movement.tuning")),

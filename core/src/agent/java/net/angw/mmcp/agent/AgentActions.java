@@ -75,11 +75,11 @@ final class AgentActions {
 
     // ------------------------------------------------------------------ shared checks (main thread)
 
-    private double reach() {
+    double reach() {
         return s.config().agentReach();
     }
 
-    private Block targetBlock(Player e, Args a) {
+    Block targetBlock(Player e, Args a) {
         int x = a.integer("x"), y = a.integer("y"), z = a.integer("z");
         if (!e.getWorld().isChunkLoaded(x >> 4, z >> 4)) throw ToolError.notFound("That block's chunk is not loaded");
         Block b = e.getWorld().getBlockAt(x, y, z);
@@ -88,7 +88,7 @@ final class AgentActions {
         return b;
     }
 
-    private void requireReach(Player e, Location at) {
+    void requireReach(Player e, Location at) {
         double d = e.getEyeLocation().distance(at);
         if (d > reach() + 0.5) {
             throw new ToolError(ErrorCode.LIMIT_EXCEEDED, String.format(Locale.ROOT, "Out of reach: %.1f blocks (reach %.1f).", d, reach()),
@@ -96,7 +96,7 @@ final class AgentActions {
         }
     }
 
-    private void protect(Player e, Location at, Protection.Action action) {
+    void protect(Player e, Location at, Protection.Action action) {
         s.hooks().requireAllowed(e, at, action);
     }
 
@@ -124,7 +124,7 @@ final class AgentActions {
     }
 
     /** Puts a matching item from the body's inventory in its main hand (hotbar swap if needed). */
-    private static ItemStack holdMatching(Player e, String itemId) {
+    static ItemStack holdMatching(Player e, String itemId) {
         PlayerInventory inv = e.getInventory();
         int slot = slotOf(e, itemId);
         int hs = inv.getHeldItemSlot();
@@ -157,7 +157,7 @@ final class AgentActions {
     }
 
     /** What changing the world at {@code at} takes: inside the geofence, and the right to build there. */
-    private void requireBuild(Player e, Location at) {
+    void requireBuild(Player e, Location at) {
         if (!m.insideGeofence(at)) throw new ToolError(ErrorCode.FORBIDDEN, "That would reach outside the agent geofence.");
         protect(e, at, Protection.Action.PLACE);
     }
@@ -196,7 +196,7 @@ final class AgentActions {
         return mt;
     }
 
-    private static Entity entityTarget(Entity e, Args a) {
+    static Entity entityTarget(Entity e, Args a) {
         if (a.has("entity")) {
             try {
                 Entity t = Bukkit.getEntity(UUID.fromString(a.string("entity")));
@@ -254,7 +254,7 @@ final class AgentActions {
         r.put("result", Interact.succeeded(res) ? "success" : res.startsWith("Pass") ? "nothing happened" : res);
     }
 
-    private static Schema.ObjectSchema named() {
+    static Schema.ObjectSchema named() {
         return Schema.object().req("name", Schema.string("Body name"));
     }
 
@@ -276,6 +276,7 @@ final class AgentActions {
                 .handler((a, ctx) -> ToolResult.of(s.mainThread().call(() -> {
                     Body b = m.body(a.nonBlank("name"));
                     LivingEntity e = AgentModule.requireLiving(b);
+                    if (e.getVehicle() != null) throw new ToolError(ErrorCode.INVALID_ARGUMENT, "The body is riding", "agent_ride goto {player} rides to a player; agent_ride dismount to follow on foot.");
                     Entity t = entityTarget(e, a);
                     double distance = a.optDouble("distance", 3);
                     m.replaceAction(b);
@@ -373,7 +374,8 @@ final class AgentActions {
                 .description("""
                         The body digs out a block within reach using its held item (dig time depends on the tool). Fires \
                         the real break event, so protection plugins and CoreProtect see it; MMCP also checks region \
-                        protection first (FORBIDDEN + region ids). Runs as a job; BUSY unless replace: true.""")
+                        protection first (FORBIDDEN + region ids). Drops land on the ground: collect them with \
+                        agent_inventory pickup. Runs as a job; BUSY unless replace: true.""")
                 .schema(named().req("x", Schema.integer(null)).req("y", Schema.integer(null)).req("z", Schema.integer(null))
                         .prop("replace", Schema.bool(null)).prop("wait_seconds", JobTools.waitSchema()))
                 .effect(Effect.WRITE)
@@ -453,7 +455,7 @@ final class AgentActions {
                         Right-clicks like a player: on a block within reach (doors, levers, buttons, beds, crafting \
                         tables; with an item: bone meal, flint and steel, buckets onto a block), on an entity within reach \
                         (entity UUID: feed or breed animals with their food, leash with a lead, shear sheep, milk cows, \
-                        tame wolves and cats, put a name tag on, mount), or with no target uses the held item (eat or \
+                        tame wolves and cats, put a name tag on, mount; a dropped item entity is picked up), or with no target uses the held item (eat or \
                         drink it, throw it, empty/fill a bucket where the body looks). item first selects that item from \
                         the body's inventory. Containers: use agent_inventory take/put instead.""")
                 .schema(named().prop("x", Schema.integer(null)).prop("y", Schema.integer(null)).prop("z", Schema.integer(null))
@@ -469,7 +471,15 @@ final class AgentActions {
                     Material using = planned(e, itemId).getType();
                     Map<String, Object> r = new LinkedHashMap<>();
                     try {
-                        if (a.has("entity")) {
+                        if (a.has("entity") && entityTarget(e, a) instanceof Item dropped) {
+                            // A dropped item: right-clicking does nothing in the game; taking it is what was meant.
+                            requireReach(e, dropped.getLocation());
+                            if (!m.insideGeofence(dropped.getLocation())) throw new ToolError(ErrorCode.FORBIDDEN, "That item is outside the geofence.");
+                            b.npc.faceLocation(dropped.getLocation());
+                            Pickup.Result res = Pickup.take(e, dropped);
+                            if (res.taken() == 0) throw new ToolError(res.code(), "Could not pick that item up: " + res.reason() + ".");
+                            r.put("picked_up", res.taken());
+                        } else if (a.has("entity")) {
                             Entity t = usableEntity(e, a);
                             s.hooks().requireEntityAllowed(t, EntityHook.Action.USE, ctx);
                             if (itemId != null) holdMatching(e, itemId);
@@ -541,7 +551,8 @@ final class AgentActions {
                         - take {x,y,z, item?, count?}: take items from a container within reach (all if no item)
                         - put {x,y,z, item, count?}: put items into a container within reach
                         - drop {item, count?}: throw items on the ground in front of it
-                        - pickup {radius?=4}: walk-free pickup of dropped items within radius
+                        - pickup {radius?=4}: picks up dropped items within radius (1-6) without walking; the body also \
+                          picks up items it walks over, like a player (agent.auto-pickup)
                         Container access respects region protection and is logged to CoreProtect.""")
                 .schema(named().req("action", Schema.enumOf("Action", "list", "select", "equip", "take", "put", "drop", "pickup"))
                         .prop("slot", Schema.integer(null).range(0, 8))
@@ -674,19 +685,18 @@ final class AgentActions {
             case "pickup" -> {
                 double rad = a.optDouble("radius", 4);
                 int picked = 0;
+                int seen = 0;
+                String why = null;
                 for (Entity x : e.getNearbyEntities(rad, rad, rad)) {
-                    if (!(x instanceof Item it) || it.getPickupDelay() > 0 || !m.insideGeofence(it.getLocation())) continue;
-                    ItemStack st = it.getItemStack();
-                    var left = inv.addItem(st.clone());
-                    int notFit = left.values().stream().mapToInt(ItemStack::getAmount).sum();
-                    picked += st.getAmount() - notFit;
-                    if (notFit == 0) it.remove();
-                    else {
-                        st.setAmount(notFit);
-                        it.setItemStack(st);
-                    }
+                    if (!(x instanceof Item it) || !m.insideGeofence(it.getLocation())) continue;
+                    seen++;
+                    Pickup.Result res = Pickup.take(e, it);
+                    picked += res.taken();
+                    if (res.taken() == 0 && why == null) why = res.reason();
                 }
                 r.put("picked_up", picked);
+                if (seen == 0) r.put("note", "No dropped items within " + rad + " blocks of the body: agent_goto closer (or nearer than 6 blocks) first.");
+                else if (picked == 0 && why != null) r.put("note", "Nothing picked up: " + why + ".");
             }
             default -> throw new IllegalStateException();
         }

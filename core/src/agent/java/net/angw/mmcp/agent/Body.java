@@ -40,6 +40,10 @@ final class Body {
     /** Remembered so the body can be restored after a restart. */
     volatile String skin;
     volatile boolean vulnerable;
+    /** Standing orders (agent_behavior), running in the NPC's Citizens behaviour controller; null = none. */
+    Standing standing;
+    /** Orders read from bodies.yml, applied on the first body tick (the tools are not built yet at restore). */
+    java.util.Map<?, ?> savedStanding;
 
     Body(String name, UUID uuid, NPC npc) {
         this.name = name;

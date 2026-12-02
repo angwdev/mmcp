@@ -401,9 +401,21 @@ The `agent_*` tools, usable from an MCP client or the in-game LLM:
 | `agent_goto` / `agent_follow` / `agent_stop` | Go somewhere (walk, swim, fly or teleport, chosen per trip), follow a player or entity, stop. |
 | `agent_look` / `agent_observe` | Turn the head; look around (position, nearby entities, notable blocks, inventory). |
 | `agent_break` / `agent_place` / `agent_use` | Break, place, and use blocks and items within reach. |
-| `agent_attack` / `agent_inventory` / `agent_pose` | Hit, manage items, sneak/sit/sleep/jump/swing. |
+| `agent_attack` / `agent_inventory` / `agent_pose` | Hit, manage items, sneak/sit/sleep/jump/swing. The body picks up dropped items it walks over (`agent.auto-pickup`); `agent_inventory pickup` and `agent_use` on an item take them from further away. |
+| `agent_ride` | Mount a horse, camel, llama, saddled pig or strider, boat or minecart; ride to a place (`agent_goto` rides too while mounted); dismount. |
+| `agent_craft` | Craft from the body's inventory with the server's recipes; 3x3 recipes need a crafting table within reach. |
+| `agent_sign` | Write up to four lines on a sign (front or back, glowing, dye colour). |
+| `agent_trade` | List a villager's or wandering trader's offers and trade, paying from the body's inventory. |
+| `agent_behavior` | Standing orders the body follows on its own between tasks, without the model (Citizens AI): stay, wander around home or patrol points; guard (fight hostile mobs, chosen mobs or players that come near, region PVP rules apply); greet (walk up to a player who approaches, stand in front of them facing them, say a line, go back to roaming when they leave); look at nearby players. Paused while the body runs an action, follows or rides; kept across restarts. |
+
+While a body is busy with a task, a new `/agent` order waits and runs next (at most 3 waiting, one per player; a newer
+order replaces the same player's waiting one; `/agent stop` cancels the task and the waiting orders).
 | `agent_chat` | Say a line in public chat. |
 | `agent_shape` | Change form: any animal or monster, or back to player. |
+
+Bodies are Citizens NPCs in MMCP's own registry (`mmcp-agents`), not in Citizens' saves, so `/npc` commands need
+the registry flag to find them: look at the body and type `/npc select --registry mmcp-agents` (or
+`/npc select <name> --registry mmcp-agents`), then `/npc inventory` and the other `/npc` commands work on it.
 
 Bodies come back after a restart or `/mmcp reload`, in the same place, form and skin
 (`agent.persist-bodies`, saved in `plugins/MMCP/bodies.yml`). `agent_despawn` removes a body for good.

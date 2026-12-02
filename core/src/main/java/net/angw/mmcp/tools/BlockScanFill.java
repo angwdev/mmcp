@@ -120,8 +120,9 @@ final class BlockScanFill {
         if (y0 > y1) throw ToolError.invalid("The box is outside the world's height range");
         Box b = new Box(w, x0, y0, z0, x1, y1, z1, observer);
         if (b.volume() > maxVolume) {
+            int fits = (int) Math.max(0, Math.floor((Math.cbrt(maxVolume) - 1) / 2));
             throw new ToolError(ErrorCode.LIMIT_EXCEEDED, "Box volume " + b.volume() + " exceeds the limit " + maxVolume + ".",
-                    "Use a smaller box.");
+                    "Use a smaller box: around+radius fits up to radius " + fits + " (a full-height cube), or narrow min/max y.");
         }
         return b;
     }

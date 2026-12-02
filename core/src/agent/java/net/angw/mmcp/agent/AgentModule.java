@@ -65,6 +65,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.scheduler.BukkitTask;
@@ -81,6 +82,8 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
     record ChunkKey(String world, int x, int z) {}
 
     private final Services s;
+    /** Riding, crafting, signs, trading; agent_goto hands a mounted body's trip to it. */
+    private WorldActions world;
     private final Map<String, Body> bodies = new ConcurrentHashMap<>();
     private final Set<ChunkKey> ticketed = new HashSet<>();
     private final IntSupplier tickHolder = bodies::size;
@@ -166,7 +169,7 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
         // NPC back, so a player-form body would stay visible but never move again.
         s.on(id(), CitizensReloadEvent.class, ev -> Bukkit.getScheduler().runTask(s.plugin(), this::respawnAfterCitizensReload));
         s.setAgentOrders(this);
-        if (s.config().persistBodies()) Bukkit.getScheduler().runTask(s.plugin(), this::restoreBodies);
+        if (s.config().persistBodies()) Bukkit.getScheduler().runTask(s.plugin(), () -> restoreBodies(0));
     }
 
     @Override
@@ -218,6 +221,12 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
         tickCounter++;
         for (Body b : bodies.values()) {
             LivingEntity e = b.living();
+            if (b.savedStanding != null && world != null && e != null) {
+                Standing.Plan p = Standing.Plan.fromSave(b.savedStanding);
+                if (p != null) world.applyStanding(b, p);
+                else s.logger().warning("body " + b.name + ": its saved behaviour could not be restored (world gone?)");
+                b.savedStanding = null;
+            }
             // A trip that began outside the fence is the way back in: it alone may run out there.
             boolean returning = b.driver != null && b.busy() && b.driver.returningToFence();
             if (e != null && !returning && !insideGeofence(e.getLocation())) {
@@ -245,11 +254,26 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
                 }
             }
             if (b.mode == Body.Mode.FOLLOW && !b.busy()) follow.swim(b);
+            if (e instanceof Player p && Tunables.get().autoPickup()) autoPickup(p);
         }
         if (tickCounter % 300 == 0 && !bodies.isEmpty()) saveBodies(); // every 30 s
         if (tickCounter % 5 == 0) {
             refreshTickets();
             for (Body b : bodies.values()) if (b.mode == Body.Mode.FOLLOW && !b.busy()) follow.tick(b);
+        }
+    }
+
+    /**
+     * agent.auto-pickup: like a player, a body takes the dropped items it touches (a player's pickup box: its own box
+     * grown by 1 block sideways and half a block up and down), inside the geofence only. Items the body threw itself
+     * (agent_inventory drop, e.g. to give them to a player) stay where they are.
+     */
+    private void autoPickup(Player body) {
+        if (body.isDead()) return;
+        for (Entity x : body.getNearbyEntities(1, 0.5, 1)) {
+            if (x instanceof Item it && !body.getUniqueId().equals(it.getThrower()) && insideGeofence(it.getLocation())) {
+                Pickup.take(body, it);
+            }
         }
     }
 
@@ -428,7 +452,7 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
         return l.getX() >= box[0] && l.getZ() >= box[1] && l.getX() <= box[2] + 1 && l.getZ() <= box[3] + 1;
     }
 
-    private void requireGeofence(Location l) {
+    void requireGeofence(Location l) {
         if (!insideGeofence(l)) {
             throw new ToolError(ErrorCode.FORBIDDEN, "That location is outside the agent geofence.",
                     "Allowed: " + (geofence.isEmpty() ? "anywhere" : geofence.entrySet().stream()
@@ -444,6 +468,23 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
      */
     private void saveBodies() {
         saveBodies(false);
+    }
+
+    /** Main thread: something saved with the bodies changed; written soon, not only every 30 s. */
+    void bodiesChanged() {
+        saveBodies();
+    }
+
+    /** A loaded section as plain nested maps and lists, the shape Standing.Plan.fromSave reads. */
+    private static Map<String, Object> deep(ConfigurationSection c) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (String k : c.getKeys(false)) {
+            Object v = c.get(k);
+            if (v instanceof ConfigurationSection cs) v = deep(cs);
+            else if (v instanceof List<?> l) v = l.stream().map(x -> x instanceof Map<?, ?> mm ? new LinkedHashMap<>(mm) : x).toList();
+            out.put(k, v);
+        }
+        return out;
     }
 
     /**
@@ -469,6 +510,8 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
             y.set(k + "form", b.form.getKey().getKey());
             if (b.skin != null) y.set(k + "skin", b.skin);
             if (b.vulnerable) y.set(k + "vulnerable", true);
+            if (b.standing != null) y.set(k + "behavior", b.standing.plan().toSave());
+            else if (b.savedStanding != null) y.set(k + "behavior", b.savedStanding);
         }
         for (Map.Entry<String, Map<String, Object>> en : unrestored.entrySet()) {
             if (written.contains(en.getKey())) continue; // spawned again since
@@ -504,11 +547,26 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
         }
     }
 
-    /** Main thread, after enable: spawns the bodies saved in bodies.yml again. */
-    private void restoreBodies() {
+    /**
+     * Main thread, after enable: spawns the bodies saved in bodies.yml again. After /mmcp reload the old player
+     * entities of the bodies can still be in the world for a few ticks after their registry went; a body created with
+     * the same UUID then makes Citizens report "Player registered twice", so the restore waits (up to 2 s) for them.
+     */
+    private void restoreBodies(int attempt) {
         if (registry == null || !Files.exists(bodiesFile)) return;
         ConfigurationSection sec = YamlConfiguration.loadConfiguration(bodiesFile.toFile()).getConfigurationSection("bodies");
         if (sec == null) return;
+        if (attempt < 40) {
+            for (String key : sec.getKeys(false)) {
+                ConfigurationSection c = sec.getConfigurationSection(key);
+                if (c == null || bodies.containsKey(key.toLowerCase(Locale.ROOT))) continue;
+                UUID old = knownUuid(c.getString("name", key));
+                if (old != null && Bukkit.getEntity(old) != null) {
+                    Bukkit.getScheduler().runTaskLater(s.plugin(), () -> restoreBodies(attempt + 1), 1);
+                    return;
+                }
+            }
+        }
         List<String> restored = new ArrayList<>();
         for (String key : sec.getKeys(false)) {
             ConfigurationSection c = sec.getConfigurationSection(key);
@@ -546,6 +604,7 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
                 b.skin = skin;
                 b.vulnerable = vulnerable;
                 b.form = form;
+                if (c.isConfigurationSection("behavior")) b.savedStanding = deep(c.getConfigurationSection("behavior"));
                 Locomotion.applyForm(b);
                 b.eventCursor = s.events().lastSeq();
                 bodies.put(name.toLowerCase(Locale.ROOT), b);
@@ -563,6 +622,17 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
     }
 
     // ------------------------------------------------------------------ names
+
+    /** The UUID a body of this name had before, or null; never creates one. */
+    private synchronized UUID knownUuid(String name) {
+        if (!Files.exists(namesFile)) return null;
+        String u = YamlConfiguration.loadConfiguration(namesFile.toFile()).getString("bodies." + name.toLowerCase(Locale.ROOT));
+        try {
+            return u == null ? null : UUID.fromString(u);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
 
     private synchronized UUID uuidFor(String name) {
         YamlConfiguration y = Files.exists(namesFile) ? YamlConfiguration.loadConfiguration(namesFile.toFile()) : new YamlConfiguration();
@@ -746,7 +816,10 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
                         .req("type", Schema.string("Entity type, e.g. minecraft:wolf, zombie or player")))
                 .effect(Effect.WRITE)
                 .handler(this::shape));
-        out.addAll(new AgentActions(this, s).tools());
+        AgentActions actions = new AgentActions(this, s);
+        out.addAll(actions.tools());
+        world = new WorldActions(this, actions, s);
+        out.addAll(world.tools());
         out.addAll(new MemoryTools(this, s).tools());
         out.add(ToolDef.builder("agent_observe")
                 .title("Agent: observe")
@@ -940,6 +1013,8 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
         JobManager.Job job = s.mainThread().call(() -> {
             Body b = body(name);
             LivingEntity e = requireLiving(b);
+            // A mounted body travels on its mount.
+            if (e.getVehicle() != null && world != null) return world.rideTo(a);
             Location target;
             if (a.has("player")) {
                 Player p = Bukkit.getPlayerExact(a.string("player"));
@@ -1042,6 +1117,14 @@ public final class AgentModule implements Module, net.angw.mmcp.core.AgentOrders
         if (e instanceof Player p) m.put("food", p.getFoodLevel());
         m.put("invulnerable", b.npc.isProtected());
         if (b.npc.isFlyable()) m.put("flying", true);
+        if (b.standing != null) {
+            m.put("behavior", b.standing.plan().toMap());
+            m.put("behavior_doing", b.standing.doing());
+        }
+        if (e.getVehicle() != null) {
+            Entity v = e.getVehicle();
+            m.put("riding", Map.of("type", v.getType().getKey().getKey(), "uuid", v.getUniqueId().toString()));
+        }
         if (Locomotion.inWater(l)) m.put("in_water", true);
         if (e instanceof Player p) {
             Map<String, Object> held = Serializers.item(p.getInventory().getItemInMainHand());

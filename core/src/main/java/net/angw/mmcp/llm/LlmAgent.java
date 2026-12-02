@@ -48,6 +48,14 @@ public final class LlmAgent {
 
     private record Running(String id, String player, String order, long startedMs, Future<?> future, AtomicBoolean cancelled) {}
 
+    /** An order that came while its body was busy; it starts when the body's task ends. */
+    private record Waiting(UUID player, String body, List<String> bodies, String order, AgentInbox.Via via,
+                           AgentSessions.Begin session, BiFunction<String, String, Component> render) {}
+
+    /** Orders waiting per body, oldest first, at most one per player. Guarded by itself. */
+    private final Map<String, java.util.LinkedHashMap<UUID, Waiting>> waiting = new java.util.HashMap<>();
+    private static final int MAX_WAITING = 3;
+
     private final JavaPlugin plugin;
     private final ToolRegistry registry;
     private final EventBus events;
@@ -189,7 +197,20 @@ public final class LlmAgent {
         String key = body.toLowerCase(Locale.ROOT);
         Running cur = running.get(key);
         if (cur != null && !cur.future().isDone()) {
-            return new Started(false, body + " is busy with " + cur.player() + "'s task. Use /agent stop first.");
+            // Waits instead of being lost: a player who adds to their order while it runs ("and also...") is common.
+            Waiting prev;
+            synchronized (waiting) {
+                java.util.LinkedHashMap<UUID, Waiting> q = waiting.computeIfAbsent(key, k -> new java.util.LinkedHashMap<>());
+                prev = q.remove(player.getUniqueId());
+                if (q.size() >= MAX_WAITING) {
+                    if (prev != null) q.put(prev.player(), prev);
+                    return new Started(false, body + " is busy and " + q.size() + " orders are already waiting. Try again soon.");
+                }
+                q.put(player.getUniqueId(), new Waiting(player.getUniqueId(), body, bodies, order, via, session, render));
+            }
+            if (prev != null) endSession(prev.player(), prev.session());
+            return new Started(true, body + " is busy with " + cur.player() + "'s task; your order runs after it"
+                    + (prev != null ? " (it replaces your earlier waiting order)" : "") + ". /agent stop cancels both.");
         }
         synchronized (recentStarts) {
             long now = System.currentTimeMillis();
@@ -218,6 +239,7 @@ public final class LlmAgent {
                 } finally {
                     registry.unpinGrant(grantKey);
                     endSession(asker.id(), session);
+                    startNext(key);
                 }
             });
         } catch (RuntimeException e) {
@@ -537,8 +559,53 @@ public final class LlmAgent {
         running.computeIfPresent(body.toLowerCase(Locale.ROOT), (k, v) -> v.id().equals("bench") ? null : v);
     }
 
-    /** Cancels the body's running task. Returns whether one was running. */
+    /** Any thread: the body's task ended; its oldest waiting order (of a player still online) starts. */
+    private void startNext(String key) {
+        try {
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                while (true) {
+                    Running cur = running.get(key);
+                    if (cur != null && !cur.future().isDone()) return; // something else started meanwhile
+                    Waiting w;
+                    synchronized (waiting) {
+                        java.util.LinkedHashMap<UUID, Waiting> q = waiting.get(key);
+                        if (q == null || q.isEmpty()) return;
+                        UUID first = q.keySet().iterator().next();
+                        w = q.remove(first);
+                    }
+                    Player p = Bukkit.getPlayer(w.player());
+                    if (p == null) {
+                        endSession(w.player(), w.session());
+                        continue;
+                    }
+                    Started st;
+                    try {
+                        st = start(p, w.body(), w.bodies(), w.order(), w.via(), w.session(), w.render());
+                    } catch (RuntimeException e) {
+                        logger.log(Level.WARNING, "MMCP: a waiting in-game order could not start: " + e);
+                        continue;
+                    }
+                    if (!st.ok()) p.sendMessage(Component.text(st.message()));
+                    return;
+                }
+            });
+        } catch (IllegalStateException | IllegalPluginAccessException ignored) {
+            // plugin disabling: the waiting orders go with it
+        }
+    }
+
+    /** Drops the body's waiting orders (their sessions end). */
+    private void dropWaiting(String key) {
+        java.util.LinkedHashMap<UUID, Waiting> q;
+        synchronized (waiting) {
+            q = waiting.remove(key);
+        }
+        if (q != null) q.values().forEach(w -> endSession(w.player(), w.session()));
+    }
+
+    /** Cancels the body's running task and the orders waiting for it. Returns whether a task was running. */
     public boolean cancel(String body) {
+        dropWaiting(body.toLowerCase(Locale.ROOT));
         Running r = running.remove(body.toLowerCase(Locale.ROOT));
         if (r == null || r.future().isDone()) return false;
         r.cancelled().set(true);

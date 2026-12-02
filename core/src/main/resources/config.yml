@@ -165,6 +165,12 @@ agent:
   reach: 4.5
   # Bodies that may exist at once (0 = none).
   max-bodies: 2
+  # Bodies pick up the dropped items they walk over, as players do (inside the geofence; items that belong to
+  # someone else, items the body dropped itself, and pickups a plugin cancels, stay on the ground). false = only agent_inventory pickup and
+  # agent_use on an item take items.
+  auto-pickup: true
+  # Speed multiplier for a body riding a horse, camel, llama, pig, strider or boat (1 = about vanilla). 0.2-3.
+  riding-speed: 1.0
   # Server ticks between two steps of a body (walking, following, digging). Lower = smoother and more CPU. 1-20.
   # Applies when the agent module loads (restart).
   body-tick: 2
